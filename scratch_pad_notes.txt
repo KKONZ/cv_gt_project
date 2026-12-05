@@ -1,0 +1,2 @@
+We use MSER, maximum stability extremal regions, to detect areas that may contain digits. This algorithm suits the problem of numeric sequence detection well because it finds regions that contain plateaus. Since numeric values have steep cliffs for their edges, this method should work well.
+This algorithm finds blobs that stay the same size across a range of thresholds. 
