@@ -1,0 +1,61 @@
+import argparse
+from pathlib import Path
+
+import predict as predict_module
+import train as train_module
+
+DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "classification"
+
+
+def main():
+    parser = argparse.ArgumentParser(description="cv_gt_project pipeline handler")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    train_parser = subparsers.add_parser("train", help="Train a classifier on the crop-level dataset")
+    train_parser.add_argument("--model", choices=["scratch", "vgg16"], required=True)
+    train_parser.add_argument("--data-dir", default=DEFAULT_DATA_DIR,
+                               help="Directory with train/ and test/ crop subfolders (see data_prep/make_classification_dataset.py)")
+    train_parser.add_argument("--epochs", type=int, default=10)
+    train_parser.add_argument("--batch-size", type=int, default=32)
+    train_parser.add_argument("--lr", type=float, default=1e-3)
+    train_parser.add_argument("--num-workers", type=int, default=4)
+    train_parser.add_argument("--max-train-samples", type=int, default=None,
+                               help="Subsample the train split, e.g. for a quick smoke test")
+    train_parser.add_argument("--max-val-samples", type=int, default=None,
+                               help="Subsample the val split, e.g. for a quick smoke test")
+    train_parser.add_argument("--validations-per-epoch", type=int, default=5,
+                               help="How many validation checks to run per epoch")
+    train_parser.add_argument("--patience", type=int, default=10,
+                               help="Stop early after this many validation checks with no improvement")
+
+    predict_parser = subparsers.add_parser("predict", help="Run region proposal + classification on a single image")
+    predict_parser.add_argument("--model", choices=["scratch", "vgg16"], required=True)
+    predict_parser.add_argument("--image", required=True, help="Path to the image to run prediction on")
+    predict_parser.add_argument("--checkpoint", default=None, help="Defaults to checkpoints/<model>.pt")
+    predict_parser.add_argument("--proposal-method", choices=["mser", "sliding_window"], default="mser")
+    predict_parser.add_argument("--conf-threshold", type=float, default=0.5)
+    predict_parser.add_argument("--nms-iou", type=float, default=0.3)
+    predict_parser.add_argument("--save-vis", default=None, help="Optional path to save an annotated output image")
+    predict_parser.add_argument("--correct-orientation", action="store_true",
+                                 help="Run the standalone orientation check (checkpoints/orientation.pt) "
+                                      "before region proposal, to detect/undo gross 0/90/180/270 rotation")
+    predict_parser.add_argument("--orientation-checkpoint", default=None,
+                                 help="Defaults to checkpoints/orientation.pt")
+
+    args = parser.parse_args()
+
+    if args.command == "train":
+        train_module.train(args.data_dir, args.model, epochs=args.epochs, batch_size=args.batch_size, lr=args.lr,
+                            num_workers=args.num_workers, max_train_samples=args.max_train_samples,
+                            max_val_samples=args.max_val_samples, validations_per_epoch=args.validations_per_epoch,
+                            patience=args.patience)
+    elif args.command == "predict":
+        predict_module.predict(args.image, args.model, checkpoint_path=args.checkpoint,
+                                proposal_method=args.proposal_method, conf_threshold=args.conf_threshold,
+                                nms_iou=args.nms_iou, save_vis=args.save_vis,
+                                correct_rotation=args.correct_orientation,
+                                orientation_checkpoint=args.orientation_checkpoint)
+
+
+if __name__ == "__main__":
+    main()

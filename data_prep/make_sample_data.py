@@ -16,12 +16,21 @@ import h5py
 
 
 def extract_images(tar_path, split, count, out_dir):
+    """Single sequential pass over the tar, pulling out wanted members as they're
+    encountered. gzip streams aren't seekable backward, so extracting members
+    one at a time by name (random access via getmember/extract) re-decompresses
+    from the start of the archive on every call - far too slow for thousands of
+    files scattered throughout a 400MB archive."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    wanted = {f"{split}/{i}.png" for i in range(1, count + 1)}
     with tarfile.open(tar_path, "r:gz") as tar:
-        for i in range(1, count + 1):
-            member = tar.getmember(f"{split}/{i}.png")
-            member.name = f"{i}.png"
-            tar.extract(member, path=out_dir)
+        for member in tar:
+            if member.name in wanted:
+                wanted.discard(member.name)
+                member.name = Path(member.name).name
+                tar.extract(member, path=out_dir)
+                if not wanted:
+                    break
 
 
 def read_name(f, ds, i):
@@ -68,10 +77,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--train-tar", default=r"C:\Users\karlk\Downloads\train.tar.gz")
     parser.add_argument("--test-tar", default=r"C:\Users\karlk\Downloads\test.tar.gz")
-    parser.add_argument("--n", type=int, default=20, help="Number of images to sample from each split")
+    parser.add_argument("--n-train", type=int, default=650, help="Number of training images to sample")
+    parser.add_argument("--n-test", type=int, default=130, help="Number of test images to sample")
     parser.add_argument("--out-dir", default=Path(__file__).resolve().parent.parent / "data")
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir)
-    curate_sample(args.train_tar, "train", args.n, out_dir / "sample_train")
-    curate_sample(args.test_tar, "test", args.n, out_dir / "sample_test")
+    curate_sample(args.train_tar, "train", args.n_train, out_dir / "sample_train")
+    curate_sample(args.test_tar, "test", args.n_test, out_dir / "sample_test")

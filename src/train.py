@@ -1,0 +1,171 @@
+import sys
+import time
+from pathlib import Path
+
+import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader
+from torchvision import transforms
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "data_prep"))
+from datasets import AddGaussianNoise, DigitCropDataset  # noqa: E402
+
+from models import INPUT_SIZE, NUM_CLASSES, build_model
+
+CHECKPOINT_DIR = Path(__file__).resolve().parent.parent / "checkpoints"
+
+IMAGENET_MEAN = [0.485, 0.456, 0.406]
+IMAGENET_STD = [0.229, 0.224, 0.225]
+
+LOG_EVERY = 10
+MIN_DELTA = 1e-3  # minimum val_acc improvement to reset early-stopping patience
+
+
+def build_transform(model_name, train):
+    size = INPUT_SIZE[model_name]
+    mean, std = (IMAGENET_MEAN, IMAGENET_STD) if model_name == "vgg16" else ([0.5] * 3, [0.5] * 3)
+
+    ops = [transforms.ToPILImage(), transforms.Resize((size, size))]
+    if train:
+        # Address lighting/pose variation the preprocessing stage doesn't fully
+        # normalize, on top of the Preprocess.normalize_lighting/denoise steps.
+        ops += [
+            transforms.ColorJitter(brightness=0.3, contrast=0.3),
+            transforms.RandomRotation(10),
+        ]
+    ops.append(transforms.ToTensor())
+    if train:
+        # Gaussian-noise robustness, learned directly by the classifier.
+        ops.append(AddGaussianNoise(std=0.05, p=0.5))
+    ops.append(transforms.Normalize(mean, std))
+    return transforms.Compose(ops)
+
+
+def run_val_epoch(model, loader, device):
+    model.eval()
+    correct = 0
+    with torch.no_grad():
+        for images, labels in loader:
+            images, labels = images.to(device), labels.to(device)
+            preds = model(images).argmax(dim=1)
+            correct += (preds == labels).sum().item()
+    return correct / len(loader.dataset)
+
+
+def run_training(model, train_loader, val_loader, optimizer, criterion, device,
+                  epochs, checkpoint_path, validations_per_epoch=5, patience=10,
+                  use_cosine_schedule=True):
+    """Shared training loop (used by both digit classifiers and the standalone
+    orientation classifier): validates `validations_per_epoch` times per epoch
+    instead of once, tracks the best checkpoint by validation accuracy, and
+    stops early once validation hasn't meaningfully improved (by MIN_DELTA)
+    for `patience` consecutive checks. Uses a cosine LR schedule across the
+    full epochs*steps_per_epoch budget by default - if early stopping fires
+    first, the LR simply won't reach the schedule's trough, a minor
+    inefficiency rather than a bug."""
+    steps_per_epoch = len(train_loader)
+    total_steps = steps_per_epoch * epochs
+    validate_every = max(1, steps_per_epoch // validations_per_epoch)
+
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=total_steps) \
+        if use_cosine_schedule else None
+
+    best_val_acc = 0.0
+    reference_val_acc = 0.0
+    checks_without_improvement = 0
+    global_step = 0
+    running_loss, running_count = 0.0, 0
+    start = time.time()
+
+    for epoch in range(epochs):
+        print(f"epoch {epoch + 1}/{epochs}", flush=True)
+        model.train()
+
+        for images, labels in train_loader:
+            images, labels = images.to(device), labels.to(device)
+            optimizer.zero_grad()
+            outputs = model(images)
+            loss = criterion(outputs, labels)
+            loss.backward()
+            optimizer.step()
+            if scheduler is not None:
+                scheduler.step()
+
+            running_loss += loss.item() * images.size(0)
+            running_count += images.size(0)
+            global_step += 1
+
+            if global_step % LOG_EVERY == 0:
+                elapsed = time.time() - start
+                eta = (elapsed / global_step) * (total_steps - global_step)
+                print(f"  step {global_step}/{total_steps}  loss={loss.item():.4f}  "
+                      f"elapsed={elapsed:.1f}s  eta={eta:.1f}s", flush=True)
+
+            if global_step % validate_every == 0:
+                val_acc = run_val_epoch(model, val_loader, device)
+                model.train()
+                train_loss = running_loss / running_count
+                running_loss, running_count = 0.0, 0
+                lr = optimizer.param_groups[0]["lr"]
+                print(f"  [val check] step {global_step}/{total_steps}  train_loss={train_loss:.4f}  "
+                      f"val_acc={val_acc:.4f}  lr={lr:.2e}", flush=True)
+
+                if val_acc > best_val_acc:
+                    best_val_acc = val_acc
+                    torch.save(model.state_dict(), checkpoint_path)
+
+                if val_acc > reference_val_acc + MIN_DELTA:
+                    reference_val_acc = val_acc
+                    checks_without_improvement = 0
+                else:
+                    checks_without_improvement += 1
+                    if checks_without_improvement >= patience:
+                        print(f"Early stopping: no improvement for {patience} validation checks")
+                        print(f"Best val_acc={best_val_acc:.4f}, checkpoint saved to {checkpoint_path}")
+                        return best_val_acc
+
+    print(f"Best val_acc={best_val_acc:.4f}, checkpoint saved to {checkpoint_path}")
+    return best_val_acc
+
+
+def compute_class_weights(dataset, num_classes, device):
+    """Inverse-frequency class weights (sklearn 'balanced' formula), so the
+    majority "not a digit" class (~65% of crops) doesn't dominate the loss."""
+    counts = torch.zeros(num_classes)
+    for _, label in dataset.items:
+        counts[label] += 1
+    counts = counts.clamp(min=1)
+    weights = counts.sum() / (num_classes * counts)
+    return weights.to(device)
+
+
+def train(data_dir, model_name, epochs=10, batch_size=32, lr=1e-3, num_workers=4,
+          max_train_samples=None, max_val_samples=None, validations_per_epoch=5, patience=10):
+    data_dir = Path(data_dir)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    pin_memory = device.type == "cuda"
+
+    train_ds = DigitCropDataset(data_dir / "train", transform=build_transform(model_name, train=True),
+                                 max_items=max_train_samples)
+    val_ds = DigitCropDataset(data_dir / "test", transform=build_transform(model_name, train=False),
+                               max_items=max_val_samples)
+    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True,
+                               num_workers=num_workers, pin_memory=pin_memory)
+    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False,
+                             num_workers=num_workers, pin_memory=pin_memory)
+
+    print(f"Training {model_name} on {device}: {len(train_ds)} train / {len(val_ds)} val crops, "
+          f"batch_size={batch_size}, num_workers={num_workers}")
+
+    class_weights = compute_class_weights(train_ds, NUM_CLASSES, device)
+    print(f"Class weights (inverse frequency): {class_weights.tolist()}")
+
+    model = build_model(model_name).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+    criterion = nn.CrossEntropyLoss(weight=class_weights)
+
+    CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
+    checkpoint_path = CHECKPOINT_DIR / f"{model_name}.pt"
+
+    run_training(model, train_loader, val_loader, optimizer, criterion, device, epochs,
+                 checkpoint_path, validations_per_epoch=validations_per_epoch, patience=patience)

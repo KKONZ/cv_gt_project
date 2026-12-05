@@ -1,0 +1,39 @@
+Found excellent comparables — in particular, one report (Venugopal Sunitha, Georgia Institute of Technology) that appears to be from essentially this exact assignment or a near-identical one, using the same architecture pattern (MSER + sliding window + image pyramid + separate CNN classification, VGG16 fine-tuned to an 11-class output). I pulled the actual numbers from its PDF.
+
+Directly comparable (same architecture pattern: MSER/sliding-window + separate CNN)
+
+GT course project — "Classification and Detection with CNNs" (Venugopal Sunitha)
+Pipeline: resize → Gaussian blur → MSER (eliminate non-text regions) → 8-level image pyramid → 32×32 sliding window (stride 15) → binary "Detector CNN" (digit/not-digit) → separate "Classifier CNN" (which digit) → NMS. Very close to our architecture, main difference: they split detection and classification into two separate CNNs rather than one unified 11-class model.
+
+┌────────────────────────────────┬───────────┬─────────┬──────────┐
+│             Model              │ Train Acc │ Val Acc │ Test Acc │
+├────────────────────────────────┼───────────┼─────────┼──────────┤
+│ VGG16 (pretrained, fine-tuned) │ 98.87%    │ 95.58%  │ 96.45%   │
+├────────────────────────────────┼───────────┼─────────┼──────────┤
+│ VGG16 (from scratch)           │ 95.65%    │ 94.32%  │ 94.12%   │
+├────────────────────────────────┼───────────┼─────────┼──────────┤
+│ Custom CNN (3 conv layers)     │ 90.14%    │ 90.02%  │ 85.87%   │
+└────────────────────────────────┴───────────┴─────────┴──────────┘
+
+No end-to-end sequence accuracy reported — only qualitative results. Notably, their own conclusion flags exactly the weaknesses we've been working through: "not rotation invariant," lots of false positives from the detector stage, and "better image smoothening approach needs to be adopted to deal with noisy images" — meaning our dedicated orientation-check and training-time noise augmentation go further than this comparable project did.
+
+Another GT-style course project (ahmad0790/svhn-multi-digit-address-recognition) — sliding window + Gaussian pyramid + Goodfellow-style/VGG CNN: reports ~92% all-digit accuracy, with the worst-performing individual digit class still ≥95%.
+
+Reference points (different architecture, but standard SVHN benchmarks worth citing)
+
+Netzer et al. 2011 (original SVHN paper) — classical features, cropped single-digit classification:
+Binary/WDCH 63.3%, HOG 85.0%, Stacked Sparse Autoencoders 89.7%, K-Means features 90.6%, human performance 98.0%.
+
+Sermanet et al. 2012 ("CNNs Applied to House Numbers Digit Classification") — pure CNN on cropped digits: 95.10% (useful ceiling reference for a CNN classifier alone, no detection stage).
+
+Goodfellow et al. 2013 ("Multi-digit Number Recognition from Street View Imagery") — the headline SVHN benchmark, but architecturally the opposite of what we built (single end-to-end CNN predicting the whole sequence jointly — the one-stage approach your spec explicitly forbids): 97.84% per-digit accuracy, 96.03% sequence transcription accuracy.
+
+Bottom line for your report: our architecture's realistic target, based on the closest comparable (same MSER/sliding-window pattern), is ~94-96% on the digit-classification sub-task for a properly-trained VGG16, with the from-scratch CNN trailing by roughly 2-10 points depending on architecture depth — and no directly comparable project reports a clean end-to-end sequence accuracy, which is worth noting as a gap in the literature for this specific architectural style (most papers report either classification-only accuracy on pre-cropped digits, or end-to-end accuracy from fundamentally different one-stage models).
+
+Sources:
+- Venugopal Sunitha — Final Project Report (PDF) (https://raw.githubusercontent.com/shaan0056/Image-Digit-Sequence-Recognizer-using-CNN-/master/Final%20Project%20Report.pdf)
+- shaan0056/Image-Digit-Sequence-Recognizer-using-CNN- (repo) (https://github.com/shaan0056/Image-Digit-Sequence-Recognizer-using-CNN-)
+- ahmad0790/svhn-multi-digit-address-recognition (repo) (https://github.com/ahmad0790/svhn-multi-digit-address-recognition)
+- Netzer et al. 2011, "Reading Digits in Natural Images with Unsupervised Feature Learning" (PDF) (http://ufldl.stanford.edu/housenumbers/nips2011_housenumbers.pdf)
+- Sermanet et al. 2012, arXiv:1204.3968 (https://arxiv.org/pdf/1204.3968)
+- Goodfellow et al. 2013, arXiv:1312.6082 (https://arxiv.org/pdf/1312.6082)
