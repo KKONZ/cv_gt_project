@@ -5,13 +5,16 @@ from pathlib import Path
 
 import torch
 import torch.nn as nn
+from sklearn.metrics import classification_report
 from torch.utils.data import DataLoader, WeightedRandomSampler
 from torchvision import transforms
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "data_prep"))
 from datasets import AddGaussianNoise, DigitCropDataset  # noqa: E402
 
+from eval_utils import CLASS_NAMES, format_confusion_matrix, run_inference
 from models import INPUT_SIZE, NUM_CLASSES, build_model
+from report import plot_training_curve, write_summary
 
 CHECKPOINT_DIR = Path(__file__).resolve().parent.parent / "checkpoints"
 
@@ -71,7 +74,10 @@ def run_training(model, train_loader, val_loader, optimizer, criterion, device,
     for `patience` consecutive checks. Uses a cosine LR schedule across the
     full epochs*steps_per_epoch budget by default - if early stopping fires
     first, the LR simply won't reach the schedule's trough, a minor
-    inefficiency rather than a bug."""
+    inefficiency rather than a bug. Returns (best_val_acc, history), where
+    history is a list of per-validation-check dicts used to plot training
+    curves (src/report.py) - callers that don't need it (train_orientation.py)
+    can just ignore the second value."""
     steps_per_epoch = len(train_loader)
     total_steps = steps_per_epoch * epochs
     validate_every = max(1, steps_per_epoch // validations_per_epoch)
@@ -84,6 +90,7 @@ def run_training(model, train_loader, val_loader, optimizer, criterion, device,
     checks_without_improvement = 0
     global_step = 0
     running_loss, running_count = 0.0, 0
+    history = []
     start = time.time()
 
     for epoch in range(epochs):
@@ -118,6 +125,7 @@ def run_training(model, train_loader, val_loader, optimizer, criterion, device,
                 lr = optimizer.param_groups[0]["lr"]
                 print(f"  [val check] step {global_step}/{total_steps}  train_loss={train_loss:.4f}  "
                       f"val_acc={val_acc:.4f}  lr={lr:.2e}", flush=True)
+                history.append({"step": global_step, "train_loss": train_loss, "val_acc": val_acc, "lr": lr})
 
                 if val_acc > best_val_acc:
                     best_val_acc = val_acc
@@ -131,10 +139,10 @@ def run_training(model, train_loader, val_loader, optimizer, criterion, device,
                     if checks_without_improvement >= patience:
                         print(f"Early stopping: no improvement for {patience} validation checks")
                         print(f"Best val_acc={best_val_acc:.4f}, checkpoint saved to {checkpoint_path}")
-                        return best_val_acc
+                        return best_val_acc, history
 
     print(f"Best val_acc={best_val_acc:.4f}, checkpoint saved to {checkpoint_path}")
-    return best_val_acc
+    return best_val_acc, history
 
 
 def split_train_val(data_dir, model_name, val_fraction=0.15, seed=0,
@@ -212,5 +220,23 @@ def train(data_dir, model_name, epochs=10, batch_size=32, lr=1e-2, num_workers=4
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
     checkpoint_path = CHECKPOINT_DIR / f"{model_name}.pt"
 
-    run_training(model, train_loader, val_loader, optimizer, criterion, device, epochs,
-                 checkpoint_path, validations_per_epoch=validations_per_epoch, patience=patience)
+    best_val_acc, history = run_training(model, train_loader, val_loader, optimizer, criterion, device, epochs,
+                                          checkpoint_path, validations_per_epoch=validations_per_epoch,
+                                          patience=patience)
+
+    # Reload the best checkpoint (not necessarily the last epoch's weights)
+    # before the final test-set evaluation below.
+    model.load_state_dict(torch.load(checkpoint_path, map_location=device))
+
+    test_ds = DigitCropDataset(data_dir / "test", transform=build_transform(model_name, train=False))
+    test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False,
+                              num_workers=num_workers, pin_memory=pin_memory)
+    test_labels, test_preds = run_inference(model, test_loader, device)
+    test_accuracy = sum(l == p for l, p in zip(test_labels, test_preds)) / len(test_labels)
+    test_report = classification_report(test_labels, test_preds, labels=list(range(len(CLASS_NAMES))),
+                                         target_names=CLASS_NAMES, digits=4, zero_division=0)
+    test_confusion = format_confusion_matrix(test_labels, test_preds)
+    print(f"Test accuracy (held out entirely during training): {test_accuracy:.4f}")
+
+    plot_training_curve(history, model_name)
+    write_summary(model_name, history, best_val_acc, test_accuracy, test_report, test_confusion)

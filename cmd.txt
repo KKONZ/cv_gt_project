@@ -1,4 +1,0 @@
-python src/run.py train --model scratch --epochs 25 --batch-size 128 --patience 10 --validations-per-epoch 2 > /c/Users/karlk/Repos/cv_gt_project/scratch_train_.log 2>&1
-
-python src/run.py train --model vgg16 --lr 1e-5 --epochs 5 --batch-size 32 --patience 10 --validations-per-epoch 2 > c:/Users/karlk/Repos/cv_gt_project/scratch_train.log 2>&1
-

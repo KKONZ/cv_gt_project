@@ -9,3 +9,4 @@ torchvision==0.11.1
 scikit-learn==1.0.1
 opencv-python==4.5.4.58
 skorch==0.11.0
+matplotlib==3.4.3

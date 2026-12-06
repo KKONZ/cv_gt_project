@@ -8,34 +8,15 @@ import sys
 from pathlib import Path
 
 import torch
-from sklearn.metrics import classification_report, confusion_matrix
+from sklearn.metrics import classification_report
 from torch.utils.data import DataLoader
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "data_prep"))
 from datasets import DigitCropDataset  # noqa: E402
 
-from models import BACKGROUND_CLASS, build_model
+from eval_utils import CLASS_NAMES, format_confusion_matrix, run_inference
+from models import build_model
 from train import CHECKPOINT_DIR, build_transform
-
-CLASS_NAMES = [str(i) for i in range(BACKGROUND_CLASS)] + ["not-a-digit"]
-
-
-def run_inference(model, loader, device):
-    all_preds, all_labels = [], []
-    with torch.no_grad():
-        for images, labels in loader:
-            preds = model(images.to(device)).argmax(dim=1).cpu()
-            all_preds.extend(preds.tolist())
-            all_labels.extend(labels.tolist())
-    return all_labels, all_preds
-
-
-def print_confusion_matrix(labels, preds):
-    cm = confusion_matrix(labels, preds, labels=list(range(len(CLASS_NAMES))))
-    print("Confusion matrix (rows=true, cols=predicted):")
-    print("        " + " ".join(f"{name:>5}" for name in CLASS_NAMES))
-    for name, row in zip(CLASS_NAMES, cm):
-        print(f"{name:>7} " + " ".join(f"{v:>5d}" for v in row))
 
 
 def evaluate(data_dir, model_name, checkpoint_path=None, batch_size=64, num_workers=4):
@@ -55,7 +36,7 @@ def evaluate(data_dir, model_name, checkpoint_path=None, batch_size=64, num_work
     print(f"Evaluated {model_name} ({checkpoint_path}) on {len(labels)} test crops\n")
     print(classification_report(labels, preds, labels=list(range(len(CLASS_NAMES))),
                                  target_names=CLASS_NAMES, digits=4, zero_division=0))
-    print_confusion_matrix(labels, preds)
+    print(format_confusion_matrix(labels, preds))
 
 
 if __name__ == "__main__":
