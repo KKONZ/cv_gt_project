@@ -18,7 +18,7 @@ def main():
                                help="Directory with train/ and test/ crop subfolders (see data_prep/make_classification_dataset.py)")
     train_parser.add_argument("--epochs", type=int, default=10)
     train_parser.add_argument("--batch-size", type=int, default=32)
-    train_parser.add_argument("--lr", type=float, default=1e-3)
+    train_parser.add_argument("--lr", type=float, default=1e-2)
     train_parser.add_argument("--num-workers", type=int, default=4)
     train_parser.add_argument("--max-train-samples", type=int, default=None,
                                help="Subsample the train split, e.g. for a quick smoke test")

@@ -51,6 +51,60 @@ class VGG16Classifier(nn.Module):
         return self.vgg16(x)
 
 
+
+# class VGG16Classifier(nn.Module):
+#     """
+#     ImageNet-pretrained VGG16 adapted for 11-class digit-region
+#     classification. Replaces the original ImageNet classifier with
+#     a smaller spatially-aware classification head.
+#     """
+
+#     def __init__(self, num_classes=NUM_CLASSES, pretrained=True):
+#         super().__init__()
+
+#         # Support both older and newer torchvision APIs.
+#         if hasattr(tv_models, "VGG16_Weights"):
+#             weights = (
+#                 tv_models.VGG16_Weights.DEFAULT
+#                 if pretrained else None
+#             )
+#             base_model = tv_models.vgg16(weights=weights)
+#         else:
+#             base_model = tv_models.vgg16(pretrained=pretrained)
+
+#         # Retain pretrained convolutional layers.
+#         self.features = base_model.features
+
+#         # Preserve spatial information.
+#         self.avgpool = nn.AdaptiveAvgPool2d((4, 4))
+
+#         # Smaller classification head.
+#         self.classifier = nn.Sequential(
+#             nn.Flatten(),
+#             nn.Linear(512 * 4 * 4, 512),
+#             nn.ReLU(inplace=True),
+#             nn.Dropout(0.5),
+#             nn.Linear(512, num_classes)
+#         )
+
+#     def forward(self, x):
+#         x = self.features(x)
+#         x = self.avgpool(x)
+#         return self.classifier(x)
+
+#     def freeze_backbone(self):
+#         for param in self.features.parameters():
+#             param.requires_grad = False
+
+#     def unfreeze_last_block(self):
+#         for param in self.features[24:].parameters():
+#             param.requires_grad = True
+
+#     def unfreeze_backbone(self):
+#         for param in self.features.parameters():
+#             param.requires_grad = True
+
+
 def build_model(name):
     if name == "scratch":
         return ScratchCNN()

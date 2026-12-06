@@ -30,14 +30,16 @@ def build_transform(model_name, train):
     if train:
         # Address lighting/pose/scale variation the preprocessing stage doesn't
         # fully normalize, on top of Preprocess.normalize_lighting/denoise.
-        # degrees=180 samples uniformly over the full circle (per the earlier
-        # explicit choice to cover any angle, accepting 6/9 ambiguity as a
-        # known cost); translate/scale/shear cover the "transformed images"
-        # case (off-center crops, varying distance, slight camera tilt);
+        # Gross 0/90/180/270 rotation is handled upstream by the standalone
+        # orientation classifier, so here degrees is limited to realistic
+        # camera-tilt range - full ±180 made most digits visually ambiguous
+        # with each other and collapsed training to the majority class.
+        # translate/scale/shear cover the "transformed images" case
+        # (off-center crops, varying distance, slight camera tilt);
         # RandomPerspective covers viewpoint distortion from off-angle photos.
         ops += [
             transforms.ColorJitter(brightness=0.3, contrast=0.3),
-            transforms.RandomAffine(degrees=180, translate=(0.1, 0.1), scale=(0.8, 1.2), shear=10),
+            transforms.RandomAffine(degrees=15, translate=(0.1, 0.1), scale=(0.8, 1.2), shear=10),
             transforms.RandomPerspective(distortion_scale=0.2, p=0.3),
         ]
     ops.append(transforms.ToTensor())
@@ -163,17 +165,22 @@ def split_train_val(data_dir, model_name, val_fraction=0.15, seed=0,
 
 
 def compute_class_weights(dataset, num_classes, device):
-    """Inverse-frequency class weights (sklearn 'balanced' formula), so the
-    majority "not a digit" class (~65% of crops) doesn't dominate the loss."""
+    """Sqrt-dampened inverse-frequency class weights, so the majority "not a
+    digit" class (~65% of crops) doesn't dominate the loss. Raw inverse
+    frequency (sklearn 'balanced' formula) spans a ~30x range here, which
+    combined with Adam's adaptive per-parameter LR produced gradient spikes
+    large enough to stall training at chance-level loss entirely (confirmed
+    empirically - sqrt dampening to a ~6x range fixes it while still
+    correcting for the imbalance)."""
     counts = torch.zeros(num_classes)
     for _, label in dataset.items:
         counts[label] += 1
     counts = counts.clamp(min=1)
-    weights = counts.sum() / (num_classes * counts)
+    weights = torch.sqrt(counts.sum() / (num_classes * counts))
     return weights.to(device)
 
 
-def train(data_dir, model_name, epochs=10, batch_size=32, lr=1e-3, num_workers=4,
+def train(data_dir, model_name, epochs=10, batch_size=32, lr=1e-2, num_workers=4,
           max_train_samples=None, max_val_samples=None, validations_per_epoch=5, patience=10,
           val_fraction=0.15):
     data_dir = Path(data_dir)
@@ -192,10 +199,10 @@ def train(data_dir, model_name, epochs=10, batch_size=32, lr=1e-3, num_workers=4
           f"touched during training - see evaluate.py), batch_size={batch_size}, num_workers={num_workers}")
 
     class_weights = compute_class_weights(train_ds, NUM_CLASSES, device)
-    print(f"Class weights (inverse frequency): {class_weights.tolist()}")
+    print(f"Class weights (sqrt-dampened inverse frequency): {class_weights.tolist()}")
 
     model = build_model(model_name).to(device)
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+    optimizer = torch.optim.SGD(model.parameters(), lr=lr, momentum=0.9, nesterov=True)
     criterion = nn.CrossEntropyLoss(weight=class_weights)
 
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)

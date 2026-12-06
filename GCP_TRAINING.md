@@ -238,7 +238,44 @@ codebase imports or calls TensorFlow, so dropping it has no effect on training.
   specifically to prevent this, by locking the kernel version instead of relying on
   DKMS to silently rebuild (and fail to rebuild) on every kernel update:
 
+  **First, check for and unload the pre-loaded open module.** This image auto-loads
+  the open-source NVIDIA module at boot by default, even on a fresh instance - it
+  partially loads (registers in the kernel) but fails to actually drive the V100
+  (consistent with the earlier `NVRM: ... does not include the required GPU` probe
+  failure), and the installer refuses to run with any NVIDIA module already loaded,
+  failing with `nvidia-installer.log` showing "An NVIDIA kernel module 'nvidia'
+  appears to be already loaded ... (Answer: Abort installation)". This is expected on
+  every fresh V100 instance with this image, not a one-off fluke - do this before
+  running the installer, not just when it fails:
+
   **(on the VM)**
+  ```bash
+  lsmod | grep nvidia
+  ```
+  If that shows `nvidia` loaded (commonly with a nonzero reference count, e.g. `5`,
+  held by the `nvidia-persistenced` background service), stop that service first so
+  the module can actually unload:
+  ```bash
+  sudo systemctl stop nvidia-persistenced
+  lsmod | grep nvidia
+  ```
+  Confirm the reference count (the second number after the module name) dropped to
+  `0` - that means nothing's holding it open anymore. Then remove it with **`rmmod`,
+  not `modprobe -r`**: `modprobe -r` looks the module up via the depmod/module-alias
+  database and can fail with `FATAL: Module nvidia not found` even though `lsmod`
+  clearly shows it loaded - `rmmod` removes an already-loaded module directly by name
+  without that lookup, and works here once the refcount is 0:
+  ```bash
+  sudo rmmod nvidia
+  lsmod | grep nvidia
+  ```
+  The last command should return nothing once it's successfully unloaded. If `rmmod`
+  still reports the module in use, find what else has it open:
+  ```bash
+  sudo lsof /dev/nvidia* 2>/dev/null
+  ```
+
+  **(on the VM)** - now run the installer:
   ```bash
   curl -fSsL -O https://storage.googleapis.com/compute-gpu-installation-us/installer/v1.9.2/cuda_installer.pyz
   sudo python3 cuda_installer.pyz install_driver --installation-mode=binary --force-version 580.178.04

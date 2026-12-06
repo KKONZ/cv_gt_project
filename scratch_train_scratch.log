@@ -1,0 +1,439 @@
+Training scratch on cuda: 21618 train / 3814 val crops (val carved out of the train split, 15% held out; test split is never touched during training - see evaluate.py), batch_size=128, num_workers=4
+Class weights (sqrt-dampened inverse frequency): [1.9366260766983032, 1.1690469980239868, 1.3495863676071167, 1.5241447687149048, 1.5712846517562866, 1.6555863618850708, 1.8360188007354736, 1.8937433958053589, 1.974677324295044, 2.062483310699463, 0.3730599880218506]
+epoch 1/25
+  step 10/4225  loss=2.3028  elapsed=16.7s  eta=7042.3s
+  step 20/4225  loss=2.3180  elapsed=17.2s  eta=3622.8s
+  step 30/4225  loss=2.1665  elapsed=17.7s  eta=2474.4s
+  step 40/4225  loss=2.2284  elapsed=18.2s  eta=1902.8s
+  step 50/4225  loss=2.1936  elapsed=18.7s  eta=1557.3s
+  step 60/4225  loss=2.2331  elapsed=19.1s  eta=1327.6s
+  step 70/4225  loss=2.0549  elapsed=19.6s  eta=1165.0s
+  step 80/4225  loss=2.3185  elapsed=20.1s  eta=1039.0s
+  [val check] step 84/4225  train_loss=2.2237  val_acc=0.6476  lr=9.99e-03
+  step 90/4225  loss=2.2595  elapsed=31.8s  eta=1461.6s
+  step 100/4225  loss=2.2135  elapsed=32.2s  eta=1329.5s
+  step 110/4225  loss=2.0807  elapsed=32.8s  eta=1227.8s
+  step 120/4225  loss=2.1569  elapsed=33.2s  eta=1136.1s
+  step 130/4225  loss=2.1825  elapsed=33.7s  eta=1062.9s
+  step 140/4225  loss=2.2463  elapsed=34.1s  eta=995.8s
+  step 150/4225  loss=2.2015  elapsed=34.8s  eta=944.3s
+  step 160/4225  loss=2.2088  elapsed=35.2s  eta=893.4s
+  [val check] step 168/4225  train_loss=2.1875  val_acc=0.6476  lr=9.96e-03
+epoch 2/25
+  step 170/4225  loss=2.0573  elapsed=57.8s  eta=1377.9s
+  step 180/4225  loss=2.0201  elapsed=58.1s  eta=1306.4s
+  step 190/4225  loss=2.1512  elapsed=58.6s  eta=1245.3s
+  step 200/4225  loss=2.0336  elapsed=59.1s  eta=1190.0s
+  step 210/4225  loss=2.0579  elapsed=59.8s  eta=1143.2s
+  step 220/4225  loss=2.0914  elapsed=60.3s  eta=1097.6s
+  step 230/4225  loss=2.1168  elapsed=60.7s  eta=1054.8s
+  step 240/4225  loss=2.1889  elapsed=61.3s  eta=1017.3s
+  step 250/4225  loss=2.0770  elapsed=61.9s  eta=984.6s
+  [val check] step 252/4225  train_loss=2.1445  val_acc=0.6476  lr=9.91e-03
+  step 260/4225  loss=1.9995  elapsed=73.3s  eta=1118.6s
+  step 270/4225  loss=2.0051  elapsed=73.9s  eta=1082.6s
+  step 280/4225  loss=2.1702  elapsed=74.4s  eta=1048.8s
+  step 290/4225  loss=2.1346  elapsed=75.0s  eta=1017.6s
+  step 300/4225  loss=2.1008  elapsed=75.4s  eta=986.2s
+  step 310/4225  loss=1.9507  elapsed=75.9s  eta=958.4s
+  step 320/4225  loss=2.0601  elapsed=76.4s  eta=932.6s
+  step 330/4225  loss=2.1107  elapsed=77.0s  eta=908.3s
+  [val check] step 336/4225  train_loss=2.0765  val_acc=0.6589  lr=9.84e-03
+epoch 3/25
+  step 340/4225  loss=1.8910  elapsed=98.0s  eta=1120.0s
+  step 350/4225  loss=2.0926  elapsed=98.2s  eta=1087.4s
+  step 360/4225  loss=1.9845  elapsed=98.7s  eta=1059.8s
+  step 370/4225  loss=1.9457  elapsed=99.1s  eta=1032.4s
+  step 380/4225  loss=1.9199  elapsed=99.6s  eta=1007.7s
+  step 390/4225  loss=1.9164  elapsed=100.0s  eta=983.1s
+  step 400/4225  loss=1.9463  elapsed=100.5s  eta=961.5s
+  step 410/4225  loss=1.7085  elapsed=101.0s  eta=939.8s
+  step 420/4225  loss=1.9046  elapsed=101.5s  eta=919.4s
+  [val check] step 420/4225  train_loss=1.9763  val_acc=0.6418  lr=9.76e-03
+  step 430/4225  loss=1.8118  elapsed=112.5s  eta=993.2s
+  step 440/4225  loss=1.7027  elapsed=112.9s  eta=971.6s
+  step 450/4225  loss=1.8887  elapsed=113.5s  eta=951.8s
+  step 460/4225  loss=2.0482  elapsed=113.9s  eta=932.4s
+  step 470/4225  loss=1.7708  elapsed=114.4s  eta=914.1s
+  step 480/4225  loss=1.8066  elapsed=114.8s  eta=895.9s
+  step 490/4225  loss=1.9198  elapsed=115.4s  eta=879.8s
+  step 500/4225  loss=1.8866  elapsed=116.0s  eta=864.3s
+  [val check] step 504/4225  train_loss=1.9062  val_acc=0.6592  lr=9.65e-03
+epoch 4/25
+  step 510/4225  loss=2.0903  elapsed=137.5s  eta=1001.7s
+  step 520/4225  loss=1.9737  elapsed=137.9s  eta=982.2s
+  step 530/4225  loss=1.9848  elapsed=138.3s  eta=964.0s
+  step 540/4225  loss=1.9173  elapsed=138.8s  eta=947.3s
+  step 550/4225  loss=1.7073  elapsed=139.2s  eta=930.4s
+  step 560/4225  loss=1.8625  elapsed=139.7s  eta=914.5s
+  step 570/4225  loss=1.7134  elapsed=140.1s  eta=898.6s
+  step 580/4225  loss=1.6747  elapsed=140.7s  eta=884.1s
+  [val check] step 588/4225  train_loss=1.8372  val_acc=0.6631  lr=9.53e-03
+  step 590/4225  loss=1.7927  elapsed=151.9s  eta=935.8s
+  step 600/4225  loss=1.9498  elapsed=152.1s  eta=919.2s
+  step 610/4225  loss=1.7587  elapsed=152.7s  eta=904.7s
+  step 620/4225  loss=1.7112  elapsed=153.1s  eta=890.0s
+  step 630/4225  loss=1.8314  elapsed=153.7s  eta=876.9s
+  step 640/4225  loss=1.8387  elapsed=154.2s  eta=863.9s
+  step 650/4225  loss=1.7342  elapsed=154.8s  eta=851.2s
+  step 660/4225  loss=1.5602  elapsed=155.2s  eta=838.3s
+  step 670/4225  loss=1.5432  elapsed=155.7s  eta=826.2s
+  [val check] step 672/4225  train_loss=1.7489  val_acc=0.6696  lr=9.39e-03
+epoch 5/25
+  step 680/4225  loss=1.6001  elapsed=178.0s  eta=928.0s
+  step 690/4225  loss=1.8919  elapsed=178.3s  eta=913.3s
+  step 700/4225  loss=1.7124  elapsed=178.8s  eta=900.2s
+  step 710/4225  loss=1.7614  elapsed=179.2s  eta=887.1s
+  step 720/4225  loss=1.8022  elapsed=179.7s  eta=874.7s
+  step 730/4225  loss=1.8402  elapsed=180.1s  eta=862.4s
+  step 740/4225  loss=1.6019  elapsed=180.8s  eta=851.3s
+  step 750/4225  loss=1.6212  elapsed=181.3s  eta=840.0s
+  [val check] step 756/4225  train_loss=1.6893  val_acc=0.6851  lr=9.23e-03
+  step 760/4225  loss=1.6736  elapsed=193.8s  eta=883.6s
+  step 770/4225  loss=1.6558  elapsed=194.2s  eta=871.5s
+  step 780/4225  loss=1.9307  elapsed=194.6s  eta=859.6s
+  step 790/4225  loss=1.6811  elapsed=195.2s  eta=848.7s
+  step 800/4225  loss=1.5936  elapsed=195.6s  eta=837.4s
+  step 810/4225  loss=1.5196  elapsed=196.2s  eta=827.2s
+  step 820/4225  loss=1.6388  elapsed=196.7s  eta=816.9s
+  step 830/4225  loss=1.7422  elapsed=197.2s  eta=806.7s
+  step 840/4225  loss=1.5197  elapsed=197.7s  eta=796.5s
+  [val check] step 840/4225  train_loss=1.6267  val_acc=0.7247  lr=9.06e-03
+epoch 6/25
+  step 850/4225  loss=1.7106  elapsed=218.7s  eta=868.5s
+  step 860/4225  loss=1.4008  elapsed=219.1s  eta=857.1s
+  step 870/4225  loss=1.6984  elapsed=219.5s  eta=846.4s
+  step 880/4225  loss=1.5737  elapsed=219.9s  eta=836.1s
+  step 890/4225  loss=1.6372  elapsed=220.3s  eta=825.7s
+  step 900/4225  loss=1.8257  elapsed=220.9s  eta=816.0s
+  step 910/4225  loss=1.4946  elapsed=221.3s  eta=806.2s
+  step 920/4225  loss=1.5742  elapsed=221.8s  eta=796.8s
+  [val check] step 924/4225  train_loss=1.5663  val_acc=0.7410  lr=8.87e-03
+  step 930/4225  loss=1.4530  elapsed=233.9s  eta=828.7s
+  step 940/4225  loss=1.3138  elapsed=234.3s  eta=818.7s
+  step 950/4225  loss=1.6579  elapsed=234.8s  eta=809.4s
+  step 960/4225  loss=1.5749  elapsed=235.2s  eta=799.8s
+  step 970/4225  loss=1.5327  elapsed=235.7s  eta=790.9s
+  step 980/4225  loss=1.4143  elapsed=236.1s  eta=781.7s
+  step 990/4225  loss=1.5995  elapsed=236.8s  eta=773.7s
+  step 1000/4225  loss=1.6411  elapsed=237.2s  eta=765.0s
+  [val check] step 1008/4225  train_loss=1.5126  val_acc=0.7486  lr=8.66e-03
+  step 1010/4225  loss=1.3957  elapsed=248.5s  eta=790.9s
+epoch 7/25
+  step 1020/4225  loss=1.3383  elapsed=258.8s  eta=813.2s
+  step 1030/4225  loss=1.3277  elapsed=259.2s  eta=803.9s
+  step 1040/4225  loss=1.4699  elapsed=259.6s  eta=795.0s
+  step 1050/4225  loss=1.3648  elapsed=260.0s  eta=786.3s
+  step 1060/4225  loss=1.2633  elapsed=260.5s  eta=777.8s
+  step 1070/4225  loss=1.3802  elapsed=260.9s  eta=769.4s
+  step 1080/4225  loss=1.4854  elapsed=261.4s  eta=761.2s
+  step 1090/4225  loss=1.4807  elapsed=261.9s  eta=753.3s
+  [val check] step 1092/4225  train_loss=1.4419  val_acc=0.7648  lr=8.44e-03
+  step 1100/4225  loss=1.5543  elapsed=272.9s  eta=775.4s
+  step 1110/4225  loss=1.2197  elapsed=273.5s  eta=767.5s
+  step 1120/4225  loss=1.4114  elapsed=273.9s  eta=759.3s
+  step 1130/4225  loss=1.3072  elapsed=274.5s  eta=751.8s
+  step 1140/4225  loss=1.2785  elapsed=274.9s  eta=743.9s
+  step 1150/4225  loss=1.3596  elapsed=275.5s  eta=736.7s
+  step 1160/4225  loss=1.2131  elapsed=275.9s  eta=729.1s
+  step 1170/4225  loss=1.3466  elapsed=276.4s  eta=721.8s
+  [val check] step 1176/4225  train_loss=1.3763  val_acc=0.7722  lr=8.21e-03
+  step 1180/4225  loss=1.2331  elapsed=287.4s  eta=741.5s
+epoch 8/25
+  step 1190/4225  loss=1.4788  elapsed=297.7s  eta=759.3s
+  step 1200/4225  loss=1.4138  elapsed=298.1s  eta=751.5s
+  step 1210/4225  loss=1.3220  elapsed=298.6s  eta=744.0s
+  step 1220/4225  loss=1.0428  elapsed=299.0s  eta=736.5s
+  step 1230/4225  loss=1.2424  elapsed=299.5s  eta=729.4s
+  step 1240/4225  loss=1.6458  elapsed=300.0s  eta=722.1s
+  step 1250/4225  loss=1.5734  elapsed=300.5s  eta=715.1s
+  step 1260/4225  loss=1.2995  elapsed=300.8s  eta=707.9s
+  [val check] step 1260/4225  train_loss=1.3382  val_acc=0.7745  lr=7.96e-03
+  step 1270/4225  loss=1.4141  elapsed=311.8s  eta=725.5s
+  step 1280/4225  loss=1.3231  elapsed=312.2s  eta=718.3s
+  step 1290/4225  loss=1.4334  elapsed=312.9s  eta=711.9s
+  step 1300/4225  loss=1.1616  elapsed=313.3s  eta=704.8s
+  step 1310/4225  loss=1.4786  elapsed=313.9s  eta=698.5s
+  step 1320/4225  loss=1.1359  elapsed=314.4s  eta=691.8s
+  step 1330/4225  loss=1.0412  elapsed=314.9s  eta=685.5s
+  step 1340/4225  loss=1.3974  elapsed=315.4s  eta=679.0s
+  [val check] step 1344/4225  train_loss=1.2673  val_acc=0.7779  lr=7.70e-03
+  step 1350/4225  loss=1.1282  elapsed=326.1s  eta=694.5s
+epoch 9/25
+  step 1360/4225  loss=0.8968  elapsed=336.2s  eta=708.3s
+  step 1370/4225  loss=1.1964  elapsed=336.7s  eta=701.7s
+  step 1380/4225  loss=1.2697  elapsed=337.1s  eta=695.0s
+  step 1390/4225  loss=1.1687  elapsed=337.6s  eta=688.6s
+  step 1400/4225  loss=1.1362  elapsed=338.1s  eta=682.2s
+  step 1410/4225  loss=1.2179  elapsed=338.6s  eta=676.0s
+  step 1420/4225  loss=1.0629  elapsed=339.0s  eta=669.6s
+  [val check] step 1428/4225  train_loss=1.1971  val_acc=0.7868  lr=7.44e-03
+  step 1430/4225  loss=1.2439  elapsed=350.1s  eta=684.3s
+  step 1440/4225  loss=1.1269  elapsed=350.4s  eta=677.6s
+  step 1450/4225  loss=0.9291  elapsed=350.9s  eta=671.5s
+  step 1460/4225  loss=1.3365  elapsed=351.3s  eta=665.2s
+  step 1470/4225  loss=1.2264  elapsed=351.8s  eta=659.2s
+  step 1480/4225  loss=1.1182  elapsed=352.2s  eta=653.3s
+  step 1490/4225  loss=0.8857  elapsed=352.7s  eta=647.4s
+  step 1500/4225  loss=1.1522  elapsed=353.1s  eta=641.5s
+  step 1510/4225  loss=1.2529  elapsed=353.7s  eta=635.9s
+  [val check] step 1512/4225  train_loss=1.1617  val_acc=0.8199  lr=7.16e-03
+  step 1520/4225  loss=1.2017  elapsed=364.8s  eta=649.3s
+epoch 10/25
+  step 1530/4225  loss=0.9848  elapsed=375.5s  eta=661.4s
+  step 1540/4225  loss=1.1461  elapsed=375.9s  eta=655.4s
+  step 1550/4225  loss=1.2031  elapsed=376.4s  eta=649.6s
+  step 1560/4225  loss=1.1371  elapsed=376.8s  eta=643.7s
+  step 1570/4225  loss=1.0003  elapsed=377.3s  eta=638.1s
+  step 1580/4225  loss=1.2952  elapsed=377.7s  eta=632.4s
+  step 1590/4225  loss=1.1723  elapsed=378.4s  eta=627.0s
+  [val check] step 1596/4225  train_loss=1.0820  val_acc=0.8288  lr=6.87e-03
+  step 1600/4225  loss=0.9516  elapsed=389.5s  eta=639.0s
+  step 1610/4225  loss=1.2256  elapsed=389.9s  eta=633.3s
+  step 1620/4225  loss=1.0069  elapsed=390.3s  eta=627.6s
+  step 1630/4225  loss=1.0530  elapsed=390.8s  eta=622.1s
+  step 1640/4225  loss=0.8628  elapsed=391.2s  eta=616.6s
+  step 1650/4225  loss=1.1272  elapsed=391.8s  eta=611.4s
+  step 1660/4225  loss=0.9620  elapsed=392.2s  eta=606.0s
+  step 1670/4225  loss=0.8107  elapsed=392.7s  eta=600.9s
+  step 1680/4225  loss=1.2591  elapsed=393.1s  eta=595.6s
+  [val check] step 1680/4225  train_loss=1.0569  val_acc=0.8228  lr=6.58e-03
+  step 1690/4225  loss=1.2925  elapsed=404.4s  eta=606.5s
+epoch 11/25
+  step 1700/4225  loss=1.0276  elapsed=414.6s  eta=615.9s
+  step 1710/4225  loss=0.9714  elapsed=415.0s  eta=610.4s
+  step 1720/4225  loss=1.0544  elapsed=415.5s  eta=605.1s
+  step 1730/4225  loss=0.8937  elapsed=416.0s  eta=599.9s
+  step 1740/4225  loss=0.9964  elapsed=416.4s  eta=594.7s
+  step 1750/4225  loss=0.8915  elapsed=416.9s  eta=589.6s
+  step 1760/4225  loss=0.7180  elapsed=417.4s  eta=584.6s
+  [val check] step 1764/4225  train_loss=1.0140  val_acc=0.8361  lr=6.28e-03
+  step 1770/4225  loss=0.9109  elapsed=428.4s  eta=594.2s
+  step 1780/4225  loss=0.7704  elapsed=428.8s  eta=589.0s
+  step 1790/4225  loss=1.2132  elapsed=429.4s  eta=584.1s
+  step 1800/4225  loss=0.7418  elapsed=430.2s  eta=579.6s
+  step 1810/4225  loss=1.0835  elapsed=430.7s  eta=574.7s
+  step 1820/4225  loss=0.9106  elapsed=431.1s  eta=569.7s
+  step 1830/4225  loss=1.0558  elapsed=431.6s  eta=564.9s
+  step 1840/4225  loss=0.9934  elapsed=432.0s  eta=560.0s
+  [val check] step 1848/4225  train_loss=0.9807  val_acc=0.8327  lr=5.98e-03
+  step 1850/4225  loss=0.9875  elapsed=443.9s  eta=569.9s
+epoch 12/25
+  step 1860/4225  loss=0.7390  elapsed=454.3s  eta=577.6s
+  step 1870/4225  loss=0.8838  elapsed=454.6s  eta=572.5s
+  step 1880/4225  loss=1.0133  elapsed=455.0s  eta=567.5s
+  step 1890/4225  loss=0.7468  elapsed=455.5s  eta=562.7s
+  step 1900/4225  loss=0.9492  elapsed=456.0s  eta=557.9s
+  step 1910/4225  loss=0.9640  elapsed=456.4s  eta=553.2s
+  step 1920/4225  loss=0.9207  elapsed=456.9s  eta=548.5s
+  step 1930/4225  loss=0.7047  elapsed=457.3s  eta=543.8s
+  [val check] step 1932/4225  train_loss=0.9113  val_acc=0.8589  lr=5.67e-03
+  step 1940/4225  loss=1.0406  elapsed=468.2s  eta=551.5s
+  step 1950/4225  loss=0.7627  elapsed=468.7s  eta=546.8s
+  step 1960/4225  loss=0.8691  elapsed=469.1s  eta=542.1s
+  step 1970/4225  loss=1.0620  elapsed=469.6s  eta=537.5s
+  step 1980/4225  loss=0.6764  elapsed=470.0s  eta=532.9s
+  step 1990/4225  loss=0.7788  elapsed=470.7s  eta=528.7s
+  step 2000/4225  loss=0.8497  elapsed=471.1s  eta=524.1s
+  step 2010/4225  loss=0.8093  elapsed=471.6s  eta=519.7s
+  [val check] step 2016/4225  train_loss=0.9271  val_acc=0.8760  lr=5.36e-03
+  step 2020/4225  loss=0.9868  elapsed=484.1s  eta=528.4s
+epoch 13/25
+  step 2030/4225  loss=1.0676  elapsed=494.7s  eta=534.9s
+  step 2040/4225  loss=1.1053  elapsed=494.9s  eta=530.1s
+  step 2050/4225  loss=0.7706  elapsed=495.4s  eta=525.6s
+  step 2060/4225  loss=1.0610  elapsed=495.9s  eta=521.2s
+  step 2070/4225  loss=0.9384  elapsed=496.4s  eta=516.8s
+  step 2080/4225  loss=1.0568  elapsed=497.0s  eta=512.5s
+  step 2090/4225  loss=0.8505  elapsed=497.4s  eta=508.1s
+  step 2100/4225  loss=0.7496  elapsed=497.9s  eta=503.9s
+  [val check] step 2100/4225  train_loss=0.8705  val_acc=0.8610  lr=5.05e-03
+  step 2110/4225  loss=0.7026  elapsed=509.1s  eta=510.3s
+  step 2120/4225  loss=0.4888  elapsed=509.6s  eta=506.0s
+  step 2130/4225  loss=0.3901  elapsed=510.2s  eta=501.8s
+  step 2140/4225  loss=0.7681  elapsed=510.6s  eta=497.4s
+  step 2150/4225  loss=0.5038  elapsed=511.1s  eta=493.3s
+  step 2160/4225  loss=0.7475  elapsed=511.5s  eta=489.0s
+  step 2170/4225  loss=0.6375  elapsed=512.1s  eta=484.9s
+  step 2180/4225  loss=1.0339  elapsed=512.5s  eta=480.8s
+  [val check] step 2184/4225  train_loss=0.8650  val_acc=0.8655  lr=4.73e-03
+  step 2190/4225  loss=0.7963  elapsed=523.3s  eta=486.3s
+epoch 14/25
+  step 2200/4225  loss=0.8329  elapsed=533.2s  eta=490.8s
+  step 2210/4225  loss=0.8488  elapsed=533.7s  eta=486.6s
+  step 2220/4225  loss=0.7796  elapsed=534.0s  eta=482.3s
+  step 2230/4225  loss=0.9302  elapsed=534.5s  eta=478.2s
+  step 2240/4225  loss=0.8882  elapsed=534.9s  eta=474.0s
+  step 2250/4225  loss=0.6960  elapsed=535.4s  eta=469.9s
+  step 2260/4225  loss=0.9196  elapsed=535.8s  eta=465.8s
+  [val check] step 2268/4225  train_loss=0.8327  val_acc=0.8713  lr=4.42e-03
+  step 2270/4225  loss=0.8368  elapsed=547.2s  eta=471.2s
+  step 2280/4225  loss=0.7059  elapsed=547.4s  eta=467.0s
+  step 2290/4225  loss=0.6949  elapsed=548.0s  eta=463.0s
+  step 2300/4225  loss=0.8716  elapsed=548.4s  eta=459.0s
+  step 2310/4225  loss=0.8058  elapsed=549.1s  eta=455.2s
+  step 2320/4225  loss=0.6216  elapsed=549.7s  eta=451.4s
+  step 2330/4225  loss=0.7376  elapsed=550.3s  eta=447.5s
+  step 2340/4225  loss=0.7719  elapsed=550.7s  eta=443.7s
+  step 2350/4225  loss=0.6680  elapsed=551.3s  eta=439.9s
+  [val check] step 2352/4225  train_loss=0.8138  val_acc=0.8825  lr=4.11e-03
+  step 2360/4225  loss=0.6887  elapsed=562.4s  eta=444.4s
+epoch 15/25
+  step 2370/4225  loss=0.4833  elapsed=572.7s  eta=448.3s
+  step 2380/4225  loss=0.9316  elapsed=573.0s  eta=444.2s
+  step 2390/4225  loss=0.9892  elapsed=573.4s  eta=440.3s
+  step 2400/4225  loss=0.9716  elapsed=573.8s  eta=436.3s
+  step 2410/4225  loss=1.0031  elapsed=574.3s  eta=432.5s
+  step 2420/4225  loss=0.7781  elapsed=574.6s  eta=428.6s
+  step 2430/4225  loss=0.5546  elapsed=575.2s  eta=424.9s
+  [val check] step 2436/4225  train_loss=0.7898  val_acc=0.8831  lr=3.81e-03
+  step 2440/4225  loss=1.0548  elapsed=586.6s  eta=429.1s
+  step 2450/4225  loss=0.8914  elapsed=586.9s  eta=425.2s
+  step 2460/4225  loss=1.0573  elapsed=587.5s  eta=421.5s
+  step 2470/4225  loss=1.0013  elapsed=588.1s  eta=417.9s
+  step 2480/4225  loss=0.9266  elapsed=588.5s  eta=414.1s
+  step 2490/4225  loss=0.8771  elapsed=589.1s  eta=410.5s
+  step 2500/4225  loss=0.7989  elapsed=589.5s  eta=406.7s
+  step 2510/4225  loss=0.9665  elapsed=590.1s  eta=403.2s
+  step 2520/4225  loss=0.8685  elapsed=590.6s  eta=399.6s
+  [val check] step 2520/4225  train_loss=0.7906  val_acc=0.8812  lr=3.51e-03
+  step 2530/4225  loss=0.8773  elapsed=602.7s  eta=403.8s
+epoch 16/25
+  step 2540/4225  loss=0.5629  elapsed=613.4s  eta=406.9s
+  step 2550/4225  loss=1.0590  elapsed=613.8s  eta=403.2s
+  step 2560/4225  loss=0.6181  elapsed=614.4s  eta=399.6s
+  step 2570/4225  loss=0.9212  elapsed=614.9s  eta=396.0s
+  step 2580/4225  loss=0.7289  elapsed=615.4s  eta=392.4s
+  step 2590/4225  loss=0.6009  elapsed=616.0s  eta=388.8s
+  step 2600/4225  loss=0.6704  elapsed=616.5s  eta=385.3s
+  [val check] step 2604/4225  train_loss=0.7714  val_acc=0.8894  lr=3.21e-03
+  step 2610/4225  loss=0.6504  elapsed=628.5s  eta=388.9s
+  step 2620/4225  loss=0.7105  elapsed=629.2s  eta=385.4s
+  step 2630/4225  loss=0.9261  elapsed=629.8s  eta=382.0s
+  step 2640/4225  loss=0.7705  elapsed=630.2s  eta=378.4s
+  step 2650/4225  loss=0.6323  elapsed=630.8s  eta=374.9s
+  step 2660/4225  loss=0.7580  elapsed=631.3s  eta=371.4s
+  step 2670/4225  loss=0.7558  elapsed=632.0s  eta=368.1s
+  step 2680/4225  loss=0.6337  elapsed=632.4s  eta=364.6s
+  [val check] step 2688/4225  train_loss=0.7487  val_acc=0.8959  lr=2.93e-03
+  step 2690/4225  loss=0.5663  elapsed=644.7s  eta=367.9s
+  step 2700/4225  loss=0.6126  elapsed=645.0s  eta=364.3s
+epoch 17/25
+  step 2710/4225  loss=0.9004  elapsed=656.8s  eta=367.2s
+  step 2720/4225  loss=0.8084  elapsed=657.1s  eta=363.6s
+  step 2730/4225  loss=0.5613  elapsed=657.6s  eta=360.1s
+  step 2740/4225  loss=0.6370  elapsed=658.0s  eta=356.6s
+  step 2750/4225  loss=0.5650  elapsed=658.5s  eta=353.2s
+  step 2760/4225  loss=0.9902  elapsed=659.0s  eta=349.8s
+  step 2770/4225  loss=0.6273  elapsed=659.5s  eta=346.4s
+  [val check] step 2772/4225  train_loss=0.7297  val_acc=0.8838  lr=2.65e-03
+  step 2780/4225  loss=0.5593  elapsed=671.9s  eta=349.3s
+  step 2790/4225  loss=0.7362  elapsed=672.5s  eta=345.9s
+  step 2800/4225  loss=0.7764  elapsed=672.9s  eta=342.4s
+  step 2810/4225  loss=0.5434  elapsed=673.4s  eta=339.1s
+  step 2820/4225  loss=0.7590  elapsed=673.8s  eta=335.7s
+  step 2830/4225  loss=0.6202  elapsed=674.4s  eta=332.4s
+  step 2840/4225  loss=0.5327  elapsed=674.8s  eta=329.1s
+  step 2850/4225  loss=0.8325  elapsed=675.3s  eta=325.8s
+  [val check] step 2856/4225  train_loss=0.7087  val_acc=0.8977  lr=2.37e-03
+  step 2860/4225  loss=0.8075  elapsed=687.0s  eta=327.9s
+  step 2870/4225  loss=0.8416  elapsed=687.4s  eta=324.5s
+epoch 18/25
+  step 2880/4225  loss=0.6175  elapsed=697.7s  eta=325.8s
+  step 2890/4225  loss=0.7534  elapsed=698.2s  eta=322.5s
+  step 2900/4225  loss=0.7829  elapsed=698.6s  eta=319.2s
+  step 2910/4225  loss=0.7938  elapsed=699.1s  eta=315.9s
+  step 2920/4225  loss=0.6645  elapsed=699.5s  eta=312.6s
+  step 2930/4225  loss=0.7182  elapsed=700.1s  eta=309.4s
+  step 2940/4225  loss=0.7777  elapsed=700.4s  eta=306.1s
+  [val check] step 2940/4225  train_loss=0.7108  val_acc=0.8922  lr=2.11e-03
+  step 2950/4225  loss=0.6568  elapsed=711.2s  eta=307.4s
+  step 2960/4225  loss=0.8576  elapsed=711.7s  eta=304.1s
+  step 2970/4225  loss=0.5820  elapsed=712.2s  eta=300.9s
+  step 2980/4225  loss=0.8845  elapsed=712.5s  eta=297.7s
+  step 2990/4225  loss=0.6318  elapsed=713.1s  eta=294.6s
+  step 3000/4225  loss=0.8209  elapsed=713.7s  eta=291.4s
+  step 3010/4225  loss=0.7215  elapsed=714.1s  eta=288.3s
+  step 3020/4225  loss=0.5299  elapsed=714.6s  eta=285.1s
+  [val check] step 3024/4225  train_loss=0.7165  val_acc=0.8904  lr=1.86e-03
+  step 3030/4225  loss=0.8302  elapsed=725.5s  eta=286.1s
+  step 3040/4225  loss=0.8872  elapsed=725.8s  eta=282.9s
+epoch 19/25
+  step 3050/4225  loss=0.5676  elapsed=737.2s  eta=284.0s
+  step 3060/4225  loss=0.6126  elapsed=737.6s  eta=280.8s
+  step 3070/4225  loss=0.8369  elapsed=738.2s  eta=277.7s
+  step 3080/4225  loss=0.7027  elapsed=738.6s  eta=274.6s
+  step 3090/4225  loss=0.9098  elapsed=739.2s  eta=271.5s
+  step 3100/4225  loss=0.8284  elapsed=739.6s  eta=268.4s
+  [val check] step 3108/4225  train_loss=0.6943  val_acc=0.8962  lr=1.63e-03
+  step 3110/4225  loss=0.9315  elapsed=750.8s  eta=269.2s
+  step 3120/4225  loss=0.6967  elapsed=751.0s  eta=266.0s
+  step 3130/4225  loss=0.9190  elapsed=751.6s  eta=262.9s
+  step 3140/4225  loss=0.5398  elapsed=752.2s  eta=259.9s
+  step 3150/4225  loss=0.6795  elapsed=752.8s  eta=256.9s
+  step 3160/4225  loss=0.9024  elapsed=753.2s  eta=253.9s
+  step 3170/4225  loss=0.6954  elapsed=753.7s  eta=250.8s
+  step 3180/4225  loss=0.6266  elapsed=754.2s  eta=247.8s
+  step 3190/4225  loss=0.8306  elapsed=754.7s  eta=244.9s
+  [val check] step 3192/4225  train_loss=0.7076  val_acc=0.8907  lr=1.40e-03
+  step 3200/4225  loss=0.6667  elapsed=765.5s  eta=245.2s
+  step 3210/4225  loss=0.7552  elapsed=766.0s  eta=242.2s
+epoch 20/25
+  step 3220/4225  loss=0.4691  elapsed=775.8s  eta=242.1s
+  step 3230/4225  loss=0.6936  elapsed=776.2s  eta=239.1s
+  step 3240/4225  loss=0.7000  elapsed=776.6s  eta=236.1s
+  step 3250/4225  loss=0.6877  elapsed=777.1s  eta=233.1s
+  step 3260/4225  loss=0.7157  elapsed=777.5s  eta=230.1s
+  step 3270/4225  loss=0.7500  elapsed=778.0s  eta=227.2s
+  [val check] step 3276/4225  train_loss=0.6801  val_acc=0.8949  lr=1.19e-03
+  step 3280/4225  loss=0.5082  elapsed=789.5s  eta=227.5s
+  step 3290/4225  loss=0.7249  elapsed=789.9s  eta=224.5s
+  step 3300/4225  loss=0.7680  elapsed=790.3s  eta=221.5s
+  step 3310/4225  loss=0.5169  elapsed=790.8s  eta=218.6s
+  step 3320/4225  loss=0.5361  elapsed=791.2s  eta=215.7s
+  step 3330/4225  loss=0.6421  elapsed=791.7s  eta=212.8s
+  step 3340/4225  loss=0.6564  elapsed=792.1s  eta=209.9s
+  step 3350/4225  loss=0.7800  elapsed=792.8s  eta=207.1s
+  step 3360/4225  loss=0.7906  elapsed=793.2s  eta=204.2s
+  [val check] step 3360/4225  train_loss=0.6595  val_acc=0.8891  lr=9.99e-04
+  step 3370/4225  loss=0.7390  elapsed=804.0s  eta=204.0s
+  step 3380/4225  loss=0.9040  elapsed=804.5s  eta=201.1s
+epoch 21/25
+  step 3390/4225  loss=0.5744  elapsed=814.5s  eta=200.6s
+  step 3400/4225  loss=0.5534  elapsed=814.9s  eta=197.7s
+  step 3410/4225  loss=0.8782  elapsed=815.4s  eta=194.9s
+  step 3420/4225  loss=0.9044  elapsed=815.8s  eta=192.0s
+  step 3430/4225  loss=0.5309  elapsed=816.5s  eta=189.2s
+  step 3440/4225  loss=0.6774  elapsed=817.0s  eta=186.4s
+  [val check] step 3444/4225  train_loss=0.6955  val_acc=0.8985  lr=8.20e-04
+  step 3450/4225  loss=0.8172  elapsed=828.4s  eta=186.1s
+  step 3460/4225  loss=0.7744  elapsed=828.8s  eta=183.2s
+  step 3470/4225  loss=0.4826  elapsed=829.3s  eta=180.4s
+  step 3480/4225  loss=0.7731  elapsed=829.7s  eta=177.6s
+  step 3490/4225  loss=0.7456  elapsed=830.3s  eta=174.9s
+  step 3500/4225  loss=0.4819  elapsed=830.7s  eta=172.1s
+  step 3510/4225  loss=0.6555  elapsed=831.3s  eta=169.3s
+  step 3520/4225  loss=0.7662  elapsed=831.7s  eta=166.6s
+  [val check] step 3528/4225  train_loss=0.6699  val_acc=0.8891  lr=6.57e-04
+  step 3530/4225  loss=0.4967  elapsed=843.1s  eta=166.0s
+  step 3540/4225  loss=0.6079  elapsed=843.3s  eta=163.2s
+epoch 22/25
+  step 3550/4225  loss=0.6085  elapsed=853.9s  eta=162.4s
+  step 3560/4225  loss=0.7715  elapsed=854.2s  eta=159.6s
+  step 3570/4225  loss=0.4849  elapsed=854.8s  eta=156.8s
+  step 3580/4225  loss=0.7399  elapsed=855.2s  eta=154.1s
+  step 3590/4225  loss=0.7949  elapsed=855.8s  eta=151.4s
+  step 3600/4225  loss=0.6753  elapsed=856.3s  eta=148.7s
+  step 3610/4225  loss=0.6265  elapsed=856.8s  eta=146.0s
+  [val check] step 3612/4225  train_loss=0.6721  val_acc=0.8930  lr=5.10e-04
+  step 3620/4225  loss=0.8611  elapsed=868.0s  eta=145.1s
+  step 3630/4225  loss=0.9850  elapsed=868.5s  eta=142.3s
+  step 3640/4225  loss=0.5604  elapsed=868.8s  eta=139.6s
+  step 3650/4225  loss=0.5423  elapsed=869.4s  eta=137.0s
+  step 3660/4225  loss=0.5902  elapsed=869.8s  eta=134.3s
+  step 3670/4225  loss=0.6420  elapsed=870.4s  eta=131.6s
+  step 3680/4225  loss=0.8667  elapsed=870.8s  eta=129.0s
+  step 3690/4225  loss=0.4851  elapsed=871.3s  eta=126.3s
+  [val check] step 3696/4225  train_loss=0.6675  val_acc=0.8925  lr=3.82e-04
+Early stopping: no improvement for 10 validation checks
+Best val_acc=0.8985, checkpoint saved to C:\Users\karlk\Repos\cv_gt_project\checkpoints\scratch.pt
