@@ -11,24 +11,35 @@ import matplotlib.pyplot as plt
 REPORTS_DIR = Path(__file__).resolve().parent.parent / "reports"
 
 
-def plot_training_curve(history, model_name):
-    """Two-panel PNG: train loss and validation accuracy vs. training step,
-    sampled at each validation check during run_training."""
+def plot_training_curve(history, model_name, best_step=None):
+    """Two-panel PNG: train loss overlaid with validation loss (left) and
+    validation accuracy (right), both vs. training step, sampled at each
+    validation check during run_training. `best_step` (the step the saved
+    checkpoint came from) is marked on both panels with a dotted vertical
+    line, so it's clear which point on the curve the reported numbers
+    actually correspond to."""
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     steps = [h["step"] for h in history]
-    losses = [h["train_loss"] for h in history]
+    train_losses = [h["train_loss"] for h in history]
+    val_losses = [h["val_loss"] for h in history]
     val_accs = [h["val_acc"] for h in history]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
-    ax1.plot(steps, losses, marker="o", markersize=3)
+    ax1.plot(steps, train_losses, marker="o", markersize=3, label="train loss")
+    ax1.plot(steps, val_losses, marker="o", markersize=3, label="val loss")
     ax1.set_xlabel("training step")
-    ax1.set_ylabel("train loss")
-    ax1.set_title(f"{model_name}: training loss")
+    ax1.set_ylabel("loss")
+    ax1.set_title(f"{model_name}: train vs. val loss")
 
     ax2.plot(steps, val_accs, marker="o", markersize=3, color="tab:orange")
     ax2.set_xlabel("training step")
     ax2.set_ylabel("validation accuracy")
     ax2.set_title(f"{model_name}: validation accuracy")
+
+    if best_step is not None:
+        ax1.axvline(best_step, linestyle="--", color="gray", label=f"best checkpoint (step {best_step})")
+        ax2.axvline(best_step, linestyle="--", color="gray")
+    ax1.legend()
 
     fig.tight_layout()
     out_path = REPORTS_DIR / f"{model_name}_training_curve.png"
@@ -38,7 +49,7 @@ def plot_training_curve(history, model_name):
     return out_path
 
 
-def write_summary(model_name, history, best_val_acc, test_accuracy, test_report, test_confusion):
+def write_summary(model_name, history, best_val_acc, test_accuracy, test_report, test_confusion, best_step=None):
     """Plain-text + JSON summary: training history, best validation accuracy
     (used for checkpoint selection), and final test-set metrics (evaluated
     once after training completes - test is never used for checkpoint
@@ -48,7 +59,8 @@ def write_summary(model_name, history, best_val_acc, test_accuracy, test_report,
     txt_path = REPORTS_DIR / f"{model_name}_summary.txt"
     with open(txt_path, "w") as f:
         f.write(f"Model: {model_name}\n")
-        f.write(f"Best validation accuracy (checkpoint-selection signal): {best_val_acc:.4f}\n")
+        f.write(f"Best validation accuracy (checkpoint-selection signal): {best_val_acc:.4f}"
+                + (f" at step {best_step}\n" if best_step is not None else "\n"))
         f.write(f"Test accuracy (held out entirely during training): {test_accuracy:.4f}\n\n")
         f.write("Test classification report:\n")
         f.write(test_report + "\n")
@@ -59,6 +71,7 @@ def write_summary(model_name, history, best_val_acc, test_accuracy, test_report,
         json.dump({
             "model_name": model_name,
             "best_val_acc": best_val_acc,
+            "best_step": best_step,
             "test_accuracy": test_accuracy,
             "history": history,
         }, f, indent=2)
