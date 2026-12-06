@@ -6,7 +6,7 @@ BACKGROUND_CLASS = NUM_CLASSES - 1
 
 INPUT_SIZE = {
     "scratch": 32,
-    "vgg16": 224,
+    "vgg16": 64,
 }
 
 
@@ -35,74 +35,35 @@ class ScratchCNN(nn.Module):
 
 
 class VGG16Classifier(nn.Module):
-    """ImageNet-pretrained VGG16, fine-tuned end-to-end (all layers stay
-    trainable - this is the "finetuning the convnet" approach from the
-    assignment's reference tutorial, not frozen feature-extraction). Only the
-    final classifier layer is replaced, since the task has 11 classes instead
-    of ImageNet's 1000."""
+    """ImageNet-pretrained VGG16 conv backbone, fine-tuned end-to-end (all
+    layers stay trainable), with a SMALLER custom classifier head instead of
+    VGG16's original FC stack - this is what lets INPUT_SIZE["vgg16"] be 64
+    instead of the standard 224. The original FC head hard-requires 224x224
+    input (its first Linear layer expects a flattened 7x7x512 feature map);
+    forcing our crops through that meant a ~3.5x upscale on top of crops that
+    are frequently already-blurry upscales of tiny native digit boxes (median
+    ~14px - see project notes). AdaptiveAvgPool2d((2,2)) matches the 2x2x512
+    feature map VGG16's 5 stride-2 maxpools actually produce from a 64x64
+    input (64 / 2^5 = 2), avoiding both the extra upscale and a mismatched
+    pretrained FC head."""
 
     def __init__(self, num_classes=NUM_CLASSES, pretrained=True):
         super().__init__()
-        self.vgg16 = tv_models.vgg16(pretrained=pretrained)
-        in_features = self.vgg16.classifier[6].in_features
-        self.vgg16.classifier[6] = nn.Linear(in_features, num_classes)
+        base_model = tv_models.vgg16(pretrained=pretrained)
+        self.features = base_model.features
+        self.avgpool = nn.AdaptiveAvgPool2d((2, 2))
+        self.classifier = nn.Sequential(
+            nn.Flatten(),
+            nn.Linear(512 * 2 * 2, 512),
+            nn.ReLU(inplace=True),
+            nn.Dropout(0.5),
+            nn.Linear(512, num_classes),
+        )
 
     def forward(self, x):
-        return self.vgg16(x)
-
-
-
-# class VGG16Classifier(nn.Module):
-#     """
-#     ImageNet-pretrained VGG16 adapted for 11-class digit-region
-#     classification. Replaces the original ImageNet classifier with
-#     a smaller spatially-aware classification head.
-#     """
-
-#     def __init__(self, num_classes=NUM_CLASSES, pretrained=True):
-#         super().__init__()
-
-#         # Support both older and newer torchvision APIs.
-#         if hasattr(tv_models, "VGG16_Weights"):
-#             weights = (
-#                 tv_models.VGG16_Weights.DEFAULT
-#                 if pretrained else None
-#             )
-#             base_model = tv_models.vgg16(weights=weights)
-#         else:
-#             base_model = tv_models.vgg16(pretrained=pretrained)
-
-#         # Retain pretrained convolutional layers.
-#         self.features = base_model.features
-
-#         # Preserve spatial information.
-#         self.avgpool = nn.AdaptiveAvgPool2d((4, 4))
-
-#         # Smaller classification head.
-#         self.classifier = nn.Sequential(
-#             nn.Flatten(),
-#             nn.Linear(512 * 4 * 4, 512),
-#             nn.ReLU(inplace=True),
-#             nn.Dropout(0.5),
-#             nn.Linear(512, num_classes)
-#         )
-
-#     def forward(self, x):
-#         x = self.features(x)
-#         x = self.avgpool(x)
-#         return self.classifier(x)
-
-#     def freeze_backbone(self):
-#         for param in self.features.parameters():
-#             param.requires_grad = False
-
-#     def unfreeze_last_block(self):
-#         for param in self.features[24:].parameters():
-#             param.requires_grad = True
-
-#     def unfreeze_backbone(self):
-#         for param in self.features.parameters():
-#             param.requires_grad = True
+        x = self.features(x)
+        x = self.avgpool(x)
+        return self.classifier(x)
 
 
 def build_model(name):

@@ -2,6 +2,7 @@ import argparse
 from pathlib import Path
 
 import evaluate as evaluate_module
+import evaluate_sequence as evaluate_sequence_module
 import predict as predict_module
 import train as train_module
 
@@ -54,6 +55,20 @@ def main():
     eval_parser.add_argument("--batch-size", type=int, default=64)
     eval_parser.add_argument("--num-workers", type=int, default=4)
 
+    eval_seq_parser = subparsers.add_parser("evaluate-sequence",
+                                             help="Run the full proposal+classify+assemble pipeline on labeled "
+                                                  "test images and report exact-sequence-match accuracy")
+    eval_seq_parser.add_argument("--model", choices=["scratch", "vgg16"], required=True)
+    eval_seq_parser.add_argument("--sample-dir", default=Path(__file__).resolve().parent.parent / "data" / "sample_test",
+                                  help="Directory with images/ + digitStruct.json (see data_prep/make_sample_data.py)")
+    eval_seq_parser.add_argument("--checkpoint", default=None, help="Defaults to checkpoints/<model>.pt")
+    eval_seq_parser.add_argument("--proposal-method", choices=["mser", "sliding_window"], default="mser")
+    eval_seq_parser.add_argument("--conf-threshold", type=float, default=0.5)
+    eval_seq_parser.add_argument("--nms-iou", type=float, default=0.3)
+    eval_seq_parser.add_argument("--max-images", type=int, default=None,
+                                  help="Evaluate only the first N images - slow at full test-set scale "
+                                       "since full region proposal runs per image")
+
     args = parser.parse_args()
 
     if args.command == "train":
@@ -70,6 +85,11 @@ def main():
     elif args.command == "evaluate":
         evaluate_module.evaluate(args.data_dir, args.model, checkpoint_path=args.checkpoint,
                                   batch_size=args.batch_size, num_workers=args.num_workers)
+    elif args.command == "evaluate-sequence":
+        evaluate_sequence_module.evaluate_sequences(args.sample_dir, args.model, checkpoint_path=args.checkpoint,
+                                                      proposal_method=args.proposal_method,
+                                                      conf_threshold=args.conf_threshold, nms_iou=args.nms_iou,
+                                                      max_images=args.max_images)
 
 
 if __name__ == "__main__":

@@ -64,7 +64,7 @@ def draw_detections(image, detections, out_path):
 
 def predict(image_path, model_name, checkpoint_path=None, proposal_method="mser",
             conf_threshold=0.5, nms_iou=0.3, save_vis=None, correct_rotation=False,
-            orientation_checkpoint=None):
+            orientation_checkpoint=None, verbose=True):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = load_model(model_name, checkpoint_path, device)
 
@@ -78,14 +78,17 @@ def predict(image_path, model_name, checkpoint_path=None, proposal_method="mser"
             else CHECKPOINT_DIR / "orientation.pt"
         orientation_model = load_orientation_model(device, orientation_path)
         image, detected_angle = correct_orientation(image, orientation_model, device)
-        print(f"Orientation check: detected {detected_angle} degree rotation"
-              + (", corrected" if detected_angle else " (already upright)"))
+        if verbose:
+            print(f"Orientation check: detected {detected_angle} degree rotation"
+                  + (", corrected" if detected_angle else " (already upright)"))
 
     boxes = preprocessor.propose_regions(image, method=proposal_method)
-    print(f"{image_path}: {len(boxes)} candidate regions from '{proposal_method}' proposer")
+    if verbose:
+        print(f"{image_path}: {len(boxes)} candidate regions from '{proposal_method}' proposer")
 
     if not boxes:
-        print("No candidate regions found")
+        if verbose:
+            print("No candidate regions found")
         return []
 
     transform = build_transform(model_name, train=False)
@@ -101,13 +104,15 @@ def predict(image_path, model_name, checkpoint_path=None, proposal_method="mser"
         keep = non_max_suppression([d[0] for d in detections], [d[2] for d in detections], iou_threshold=nms_iou)
         detections = [detections[i] for i in keep]
 
-    print(f"{len(detections)} digit(s) detected:")
-    for box, digit, conf in detections:
-        print(f"  box={box} digit={digit} confidence={conf:.2f}")
-    print(f"Predicted number: {assemble_number(detections)!r}")
+    if verbose:
+        print(f"{len(detections)} digit(s) detected:")
+        for box, digit, conf in detections:
+            print(f"  box={box} digit={digit} confidence={conf:.2f}")
+        print(f"Predicted number: {assemble_number(detections)!r}")
 
     if save_vis:
         draw_detections(image, detections, save_vis)
-        print(f"Annotated image saved to {save_vis}")
+        if verbose:
+            print(f"Annotated image saved to {save_vis}")
 
     return detections
