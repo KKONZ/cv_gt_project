@@ -5,7 +5,7 @@ from pathlib import Path
 
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, WeightedRandomSampler
 from torchvision import transforms
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "data_prep"))
@@ -164,20 +164,25 @@ def split_train_val(data_dir, model_name, val_fraction=0.15, seed=0,
     return train_ds, val_ds
 
 
-def compute_class_weights(dataset, num_classes, device):
-    """Sqrt-dampened inverse-frequency class weights, so the majority "not a
-    digit" class (~65% of crops) doesn't dominate the loss. Raw inverse
-    frequency (sklearn 'balanced' formula) spans a ~30x range here, which
-    combined with Adam's adaptive per-parameter LR produced gradient spikes
-    large enough to stall training at chance-level loss entirely (confirmed
-    empirically - sqrt dampening to a ~6x range fixes it while still
-    correcting for the imbalance)."""
+def build_balanced_sampler(dataset, num_classes):
+    """Per-sample weights for a WeightedRandomSampler, so every training batch
+    draws roughly equal representation across classes despite the raw ~65%
+    background skew - this rebalances what the model actually sees, rather
+    than scaling the loss after the fact (the previous approach here). Don't
+    combine this with loss-level class weighting too: that double-corrects
+    for the same imbalance, which is how this project hit a gradient-spike
+    stall earlier (raw inverse-frequency weights + Adam). Sampling is WITH
+    replacement, so rare classes get repeated within an epoch; the existing
+    augmentation pipeline (ColorJitter/RandomAffine/RandomPerspective/
+    AddGaussianNoise) still gives each repeat a distinct view, limiting the
+    overfitting risk that repetition would otherwise add."""
     counts = torch.zeros(num_classes)
     for _, label in dataset.items:
         counts[label] += 1
     counts = counts.clamp(min=1)
-    weights = torch.sqrt(counts.sum() / (num_classes * counts))
-    return weights.to(device)
+    class_weights = 1.0 / counts
+    sample_weights = torch.tensor([class_weights[label] for _, label in dataset.items])
+    return WeightedRandomSampler(sample_weights, num_samples=len(dataset), replacement=True)
 
 
 def train(data_dir, model_name, epochs=10, batch_size=32, lr=1e-2, num_workers=4,
@@ -189,7 +194,8 @@ def train(data_dir, model_name, epochs=10, batch_size=32, lr=1e-2, num_workers=4
 
     train_ds, val_ds = split_train_val(data_dir, model_name, val_fraction=val_fraction,
                                         max_train_samples=max_train_samples, max_val_samples=max_val_samples)
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True,
+    train_sampler = build_balanced_sampler(train_ds, NUM_CLASSES)
+    train_loader = DataLoader(train_ds, batch_size=batch_size, sampler=train_sampler,
                                num_workers=num_workers, pin_memory=pin_memory)
     val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False,
                              num_workers=num_workers, pin_memory=pin_memory)
@@ -197,13 +203,11 @@ def train(data_dir, model_name, epochs=10, batch_size=32, lr=1e-2, num_workers=4
     print(f"Training {model_name} on {device}: {len(train_ds)} train / {len(val_ds)} val crops "
           f"(val carved out of the train split, {val_fraction:.0%} held out; test split is never "
           f"touched during training - see evaluate.py), batch_size={batch_size}, num_workers={num_workers}")
-
-    class_weights = compute_class_weights(train_ds, NUM_CLASSES, device)
-    print(f"Class weights (sqrt-dampened inverse frequency): {class_weights.tolist()}")
+    print("Train split sampled via WeightedRandomSampler for class balance (unweighted loss)")
 
     model = build_model(model_name).to(device)
     optimizer = torch.optim.SGD(model.parameters(), lr=lr, momentum=0.9, nesterov=True)
-    criterion = nn.CrossEntropyLoss(weight=class_weights)
+    criterion = nn.CrossEntropyLoss()
 
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
     checkpoint_path = CHECKPOINT_DIR / f"{model_name}.pt"

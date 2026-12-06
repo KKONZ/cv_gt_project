@@ -1,0 +1,2 @@
+C:\Users\karlk\Repos\cv_gt_project\data\classification\train: 210008 crops, class counts: {0: 4948, 1: 13861, 2: 10585, 3: 8497, 4: 7458, 5: 6882, 6: 5727, 7: 5595, 8: 5045, 9: 4659, 10: 136751}
+C:\Users\karlk\Repos\cv_gt_project\data\classification\test: 75608 crops, class counts: {0: 1744, 1: 5099, 2: 4149, 3: 2882, 4: 2523, 5: 2384, 6: 1977, 7: 2019, 8: 1660, 9: 1595, 10: 49576}
