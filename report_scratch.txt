@@ -37,3 +37,46 @@ Sources:
 - Netzer et al. 2011, "Reading Digits in Natural Images with Unsupervised Feature Learning" (PDF) (http://ufldl.stanford.edu/housenumbers/nips2011_housenumbers.pdf)
 - Sermanet et al. 2012, arXiv:1204.3968 (https://arxiv.org/pdf/1204.3968)
 - Goodfellow et al. 2013, arXiv:1312.6082 (https://arxiv.org/pdf/1312.6082)
+
+Additional tutorials/references (implementation techniques, not benchmark comparables)
+
+These map directly to specific pieces of the pipeline, useful for justifying
+individual implementation choices in the report rather than overall accuracy claims.
+
+Region proposal stage (src/preprocess.py):
+- OpenCV MSER class reference (official docs for cv2.MSER_create()/detectRegions(),
+  the exact API used in detect_regions): https://docs.opencv.org/4.x/d3/d28/classcv_1_1MSER.html
+- Matas et al. 2002, "Robust Wide Baseline Stereo from Maximally Stable Extremal
+  Regions" - the original MSER paper, for citing the algorithm itself rather than
+  just the OpenCV API: https://en.wikipedia.org/wiki/Maximally_stable_extremal_regions
+  (links to the original paper; useful background on why MSER suits "steep-edged
+  plateau" regions like digit strokes, per the original project notes)
+- PyImageSearch, "Image Pyramids with Python and OpenCV" (Rosebrock, 2015) - matches
+  sliding_window_pyramid's multi-scale downscaling approach:
+  https://pyimagesearch.com/2015/03/16/image-pyramids-with-python-and-opencv/
+- PyImageSearch, "Sliding Windows for Object Detection with Python and OpenCV"
+  (Rosebrock, 2015) - matches the fixed-window-size, strided-scan approach in
+  sliding_window_pyramid: https://pyimagesearch.com/2015/03/23/sliding-windows-for-object-detection-with-python-and-opencv/
+- PyImageSearch, "Non-Maximum Suppression for Object Detection in Python"
+  (Rosebrock, 2014) - same greedy highest-confidence-first algorithm implemented in
+  box_utils.non_max_suppression: https://pyimagesearch.com/2014/11/17/non-maximum-suppression-object-detection-python/
+
+Training (src/train.py):
+- PyTorch official docs, torchvision.transforms - reference for the augmentation
+  pipeline (ColorJitter, RandomAffine, RandomPerspective) in build_transform:
+  https://docs.pytorch.org/vision/stable/transforms.html
+- PyTorch official docs, CosineAnnealingLR - the scheduler used in run_training,
+  URL confirmed live (https://docs.pytorch.org/docs/stable/generated/torch.optim.lr_scheduler.CosineAnnealingLR.html).
+  Implements the cosine annealing piece of Loshchilov & Hutter 2016, "SGDR:
+  Stochastic Gradient Descent with Warm Restarts" (arXiv:1608.03983) - the original
+  source for why proactively decaying LR on a cosine curve (rather than waiting for
+  a plateau) tends to help convergence/generalization.
+- GeeksforGeeks, "How to handle overfitting in PyTorch models using Early Stopping" -
+  practical reference for the patience/best-checkpoint pattern used in run_training:
+  https://www.geeksforgeeks.org/deep-learning/how-to-handle-overfitting-in-pytorch-models-using-early-stopping/
+
+Evaluation (src/evaluate.py):
+- scikit-learn official docs, classification_report - per-class precision/recall/F1
+  table: https://scikit-learn.org/stable/modules/generated/sklearn.metrics.classification_report.html
+- scikit-learn official docs, confusion_matrix - the rows=true/cols=predicted matrix
+  printed by evaluate.py: https://scikit-learn.org/stable/modules/generated/sklearn.metrics.confusion_matrix.html

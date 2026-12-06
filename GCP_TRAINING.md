@@ -16,13 +16,32 @@ the *shell commands* in this doc differ depending on where they run:
 
 Use a GCP **Deep Learning VM** image rather than a bare image - it comes with an
 NVIDIA driver and CUDA preinstalled, which avoids manual driver setup. Pick a GPU
-type based on budget (a T4 is cheap and sufficient for this project's scale; a
-V100 will meaningfully speed up VGG16 training).
+type based on budget and availability (GPU capacity fluctuates - see the
+`ZONE_RESOURCE_POOL_EXHAUSTED` troubleshooting entry below if a given type isn't
+available right now).
 
 Verified against this project (`gcp-vertex-demo-515417`)'s actual quota: **`us-central1-a`**
-has both T4 and V100 capacity, and the project already has quota=1 for each (no quota
+has T4, V100, and L4 capacity, and the project already has quota=1 for each (no quota
 increase request needed). A100 is physically available in that zone too, but this
 project's A100 quota is currently 0 - request a quota increase first if you want one.
+
+**V100 does not work out of the box with this image family**: it ships NVIDIA's
+open-source kernel module, which doesn't support the V100's older Volta architecture.
+T4 and L4 both work out of the box with no extra steps. V100 is still usable if you
+specifically need it (e.g. it's the only type with capacity) - see the verified
+proprietary-driver swap in the V100/open-driver troubleshooting entry below, which
+requires an extra ~5-10 minutes of setup (install + reboot) that T4/L4 don't need.
+
+```powershell
+gcloud compute instances create cv-gt-trainer `                                     
+     --zone=us-central1-a `
+     --machine-type=n1-standard-8 `                                                         
+     --accelerator="type=nvidia-tesla-v100,count=1" `
+     --image-family=pytorch-2-9-cu129-ubuntu-2204-nvidia-580 `
+     --image-project=deeplearning-platform-release `
+     --maintenance-policy=TERMINATE `
+     --boot-disk-size=200GB
+```
 
 Note: GCP deprecated the old generic `-latest-` rolling image family names (e.g. the
 `pytorch-latest-gpu` family no longer exists) in favor of explicit version-pinned
@@ -32,10 +51,12 @@ newer than our pinned `torch==1.10.0`, but that's fine per the CUDA-compatibilit
 below. If this family also 404s by the time you run this, list current options with
 `gcloud compute images list --project=deeplearning-platform-release --filter="family~pytorch"`.
 
+**T4 (cheapest, 16GB VRAM):**
+
 **(local - PowerShell)**
 ```powershell
 gcloud compute instances create cv-gt-trainer `
-    --zone=us-central1-f `
+    --zone=us-central1-a `
     --machine-type=n1-standard-8 `
     --accelerator="type=nvidia-tesla-t4,count=1" `
     --image-family=pytorch-2-9-cu129-ubuntu-2204-nvidia-580 `
@@ -44,10 +65,29 @@ gcloud compute instances create cv-gt-trainer `
     --boot-disk-size=200GB
 ```
 
---accelerator="type=nvidia-tesla-v100,count=1"
+**L4 (newer/faster, 24GB VRAM - note the different machine family):** L4 GPUs only
+attach to the **G2** machine family, not N1 - this isn't an access/quota restriction,
+it's a hard GCP pairing requirement. `g2-standard-8` gives the same 8 vCPUs as
+`n1-standard-8` above, paired with 1 L4 (G2 machine types come with a fixed GPU count
+per size tier):
 
-(Bumped `--boot-disk-size` to 200GB - under that, GCP warns about poor I/O performance,
-and we also need room for the SVHN tarballs, extracted images, and generated datasets.)
+**(local - PowerShell)**
+```powershell
+gcloud compute instances create cv-gt-trainer `
+    --zone=us-central1-a `
+    --machine-type=g2-standard-8 `
+    --accelerator="type=nvidia-l4,count=1" `
+    --image-family=pytorch-2-9-cu129-ubuntu-2204-nvidia-580 `
+    --image-project=deeplearning-platform-release `
+    --maintenance-policy=TERMINATE `
+    --boot-disk-size=200GB
+```
+With L4's extra VRAM (24GB vs. 16GB), the batch sizes in the training section below
+can be pushed somewhat higher than the `128`/`64` guidance if you want the throughput.
+
+(Both commands use `--boot-disk-size=200GB` - under that, GCP warns about poor I/O
+performance, and we also need room for the SVHN tarballs, extracted images, and
+generated datasets.)
 
 SSH in once it's up:
 
@@ -152,10 +192,12 @@ Verify PyTorch sees the GPU before going further:
 python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
 ```
 
-Note: `tensorflow-gpu==2.5.0` in the requirements expects an older CUDA/cuDNN
-combination than a modern GCP image typically ships. If TensorFlow prints a
-"could not find CUDA libraries" warning, that's expected and harmless - nothing in
-this codebase imports or calls TensorFlow, so it has no effect on training.
+Note: `tensorflow-gpu==2.5.0` was originally in both `cv_proj.yml` and
+`requirements.txt`, but the conda package for that exact version only has a Windows
+build (no linux-64 build was ever published for it, confirmed via Anaconda's package
+API) - `conda env create` fails outright on Linux with `PackagesNotFoundInChannelsError`
+until it's removed, which is why it's no longer listed in either file. Nothing in this
+codebase imports or calls TensorFlow, so dropping it has no effect on training.
 
 ### Troubleshooting CUDA/GPU setup
 
@@ -163,29 +205,91 @@ this codebase imports or calls TensorFlow, so it has no effect on training.
   have a working NVIDIA driver, not a package-version problem - PyTorch wheels bundle
   their own CUDA runtime and only need the driver to be new enough (any current GCP
   driver qualifies, since drivers are backward-compatible with older CUDA toolkits).
-  Check `nvidia-smi` runs and shows the GPU; if it doesn't, the Deep Learning VM image
-  either failed its driver auto-install or you're on a plain image that never had the
-  driver installed in the first place.
+  Check `nvidia-smi` runs and shows the GPU; if it doesn't, see the V100-specific
+  issue immediately below before assuming it's a generic driver failure.
+- **`nvidia-smi` fails with "couldn't communicate with the NVIDIA driver" specifically
+  on a V100** (confirmed on `pytorch-2-9-cu129-ubuntu-2204-nvidia-580`): this image
+  ships NVIDIA's **open-source** kernel module (`nvidia-580-server-open`), which only
+  fully supports Turing-architecture GPUs and newer (T4, A100, L4, H100) - it lacks
+  the GSP firmware integration needed for older datacenter GPUs like the V100 (Volta,
+  2017). Confirm via `sudo modprobe nvidia` then `sudo dmesg | grep -i nvidia` - if you
+  see `NVRM: ... does not include the required GPU [firmware]` referencing PCI ID
+  `10de:1db1` (V100's device ID), this is it. `lsmod | grep nvidia` being empty despite
+  `dpkg -l | grep nvidia` showing the module package installed is the telltale
+  combination (package installed, but the probe fails at load time due to GPU
+  incompatibility, not a missing/mismatched module). Preferred fix: use a T4 or L4
+  instead of V100 on this image family - both are fully supported by the open module.
+
+  **If you specifically need to keep the V100** (e.g. it's the only GPU type with
+  actual capacity when T4/L4 are stocked out everywhere), swap to NVIDIA's proprietary
+  driver instead of removing it, since V100 capacity tends to be available precisely
+  because this driver incompatibility makes it unusable for most people. NVIDIA's R580
+  branch is confirmed to be the last driver branch supporting Volta (V100) - the open
+  kernel module build of it just doesn't include that support, the proprietary build does.
+
+  **Use Google's official installer, not manual apt/dkms commands.** We initially
+  fixed this by hand (`apt-get remove` the open module, `apt-get install
+  nvidia-driver-580-server`) and it *appeared* to work, but `nvidia-smi` still failed
+  identically afterward. Root cause: this image's kernel auto-updates across reboots
+  (observed drifting from `6.8.0-1074-gcp` to `6.8.0-1077-gcp` within one session), so
+  the manually-installed module kept going stale against a moving target, and a
+  follow-up `dkms install --force` failed outright with "kernel headers ... cannot be
+  found" for the new kernel version. Google's installer has a **binary mode**
+  specifically to prevent this, by locking the kernel version instead of relying on
+  DKMS to silently rebuild (and fail to rebuild) on every kernel update:
+
+  **(on the VM)**
+  ```bash
+  curl -fSsL -O https://storage.googleapis.com/compute-gpu-installation-us/installer/v1.9.2/cuda_installer.pyz
+  sudo python3 cuda_installer.pyz install_driver --installation-mode=binary --force-version 580.178.04
+  ```
+  **`--force-version` is required, not optional, for V100.** Without it, the installer
+  defaults to the newest available driver (observed: 595.91.07), which has dropped
+  V100 support entirely - it'll warn "Tesla V100-SXM2-16GB requires 580.xx" and refuse
+  to use the GPU. `580.178.04` is the exact R580-branch version confirmed available on
+  this image (R580 is NVIDIA's last driver branch supporting Volta/V100). If this
+  specific patch version ever stops being offered, run
+  `sudo python3 cuda_installer.pyz install_driver --help` to check the current accepted
+  syntax/version format for `--force-version` before guessing a replacement.
+
+  The installer commonly interrupts itself with a reboot partway through (documented
+  behavior) - reconnect and run the **exact same command again** (including
+  `--force-version`); it resumes. Repeat until it reports completion without
+  triggering another reboot, then verify:
+  ```bash
+  nvidia-smi
+  ```
+
+  If you already went down the manual apt/dkms path and it's now in a broken,
+  inconsistent state (mismatched DKMS-registered driver version vs. installed
+  packages, as we hit), it's faster to delete and recreate the instance than to keep
+  patching it - the official installer should be the *first* thing you run on a fresh
+  V100 instance, not a follow-up to manual driver surgery.
 - **`pip install -r src/requirements.txt` fails trying to find a `torch` wheel**:
   almost certainly a Python version mismatch - `torch==1.10.0` has no wheel for
   Python 3.10+, and many current VM base images default to a newer system Python.
   Use the conda path above (`python=3.8.8` is pinned in `cv_proj.yml`) instead of
   installing into the VM's default Python.
-- **TensorFlow prints a CUDA/cuDNN warning on import**: expected, harmless, ignore it
-  - see note above.
+- **`conda env create` fails with `PackagesNotFoundInChannelsError: tensorflow-gpu=2.5.0`**:
+  see note above - remove that line from `cv_proj.yml` (already done as of this writing).
 - **`gcloud compute instances create` fails with a quota or availability error**:
   unrelated to this repo - new GCP projects often start with zero GPU quota in most
   regions (request a quota increase in the Console) and not every GPU type is
   available in every zone (try a different `--zone`).
-- **`ZONE_RESOURCE_POOL_EXHAUSTED`**: the zone itself is just out of physical T4
-  capacity right now (common for T4s specifically, since they're in high demand) -
-  this is transient, not a quota/config problem. GPU quota is allocated at the
-  **region** level, so any zone within `us-central1` shares the same quota=1 we
-  verified; just retry with a different zone in the same region, e.g.
-  `us-central1-b`, `-c`, or `-f` (all confirmed to offer T4 capacity). If every zone
-  in the region is exhausted, swap `--accelerator="type=nvidia-tesla-v100,count=1"`
-  instead (also quota=1 on this project) - the same Deep Learning VM image works
-  with either GPU type, no other flags need to change.
+- **`ZONE_RESOURCE_POOL_EXHAUSTED`**: the zone itself is just out of physical GPU
+  capacity right now (T4 and L4 both seeing this a lot as of this writing - high
+  demand) - this is transient, not a quota/config problem, confirmed by the error's
+  `state:STOCKOUT` detail (a hardware-inventory issue, unrelated to which image you're
+  booting). GPU quota is allocated at the **region** level, so any zone within
+  `us-central1` shares the same quota=1 we verified; retry with a different zone in
+  the same region (`us-central1-b`, `-c`, `-f`), a different region entirely (e.g.
+  `northamerica-northeast1-c`, `us-west1-a` both confirmed to have T4/L4 hardware +
+  quota), or add `--provisioning-model=SPOT --instance-termination-action=STOP` to
+  draw from the separate Spot capacity pool. V100 capacity tends to be available
+  precisely because it's incompatible with this image's driver by default (see the
+  V100/open-driver entry above) and nobody else can use it either - fine to fall back
+  to if you're willing to do the verified proprietary-driver swap there, but don't
+  expect a plain `nvidia-tesla-v100` create command to work without it.
 
 ## 5. Curate the data and build the training datasets
 
@@ -202,7 +306,7 @@ used ~473,000 balanced training crops to reach 94-96% test accuracy - see
 `report_scratch.txt`/project memory for the full citation), push `--n-train` well
 beyond the defaults if GPU time allows - the whole SVHN train split has 33,402 images.
 
-### Training on the full dataset (recommended now that you have a V100)
+### Training on the full dataset (recommended now that you have a working GPU)
 
 Use the entire train/test split instead of a small sample - no code changes needed,
 just bigger numbers (train has 33,402 images, test has 13,068):
@@ -241,12 +345,12 @@ python data_prep/make_orientation_dataset.py
 Run from the repo root on the VM (these scripts resolve all their own paths via
 `pathlib`, so they don't need to be run from inside `src/`).
 
-### Sizing batch size and workers for a V100
+### Sizing batch size and workers for a T4/L4
 
-A V100 (16GB VRAM) has roughly 4x the memory of the ~4GB GPU this was originally
-tuned against locally (where VGG16 at batch_size=32 used ~3.9GB) - scale batch size
-up accordingly, and match `--num-workers` to the VM's actual CPU count (`nproc`;
-`n1-standard-8` has 8 vCPUs):
+A T4 or L4 (16-24GB VRAM) has roughly 4-6x the memory of the ~4GB GPU this was
+originally tuned against locally (where VGG16 at batch_size=32 used ~3.9GB) - scale
+batch size up accordingly, and match `--num-workers` to the VM's actual CPU count
+(`nproc`; `n1-standard-8`/`g2-standard-8` both have 8 vCPUs):
 
 **(on the VM)**
 ```bash
