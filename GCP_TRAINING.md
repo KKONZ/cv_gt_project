@@ -108,7 +108,29 @@ addition if you need the dataset much larger than `train`+`test` alone provide.)
 This project's environment is pinned in `src/cv_proj.yml` (conda) / `src/requirements.txt`
 (pip) - both list the exact same required packages. Conda is recommended since it
 pins the exact Python 3.8.8 interpreter the project specifies, independent of
-whatever Python the VM's base image ships:
+whatever Python the VM's base image ships.
+
+### Install Miniconda (not preinstalled on this image family)
+
+Unlike the older "Deep Learning VM" images, the current `pytorch-2-9-cu129-*` family
+doesn't ship conda - it's just the NVIDIA driver, CUDA, and a system Python with
+PyTorch already pip-installed. Install Miniconda first:
+
+**(on the VM)**
+```bash
+wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh -O ~/miniconda.sh
+bash ~/miniconda.sh -b -p $HOME/miniconda3
+$HOME/miniconda3/bin/conda init bash
+```
+Then start a new shell so `conda` is on `PATH` (`conda init` only takes effect in new
+shell sessions, not the current one):
+
+**(on the VM)**
+```bash
+exec bash
+```
+
+Now create the environment:
 
 **(on the VM)**
 ```bash
@@ -234,22 +256,36 @@ nproc                                                # confirm actual CPU count
 
 **(on the VM)**
 ```bash
-python src/run.py train --model scratch --epochs 30 --batch-size 256 --num-workers 8
-python src/run.py train --model vgg16 --epochs 15 --batch-size 128 --num-workers 8
-python src/train_orientation.py --epochs 20 --batch-size 128 --num-workers 8
+python src/run.py train --model scratch --epochs 30 --batch-size 128 --num-workers 8
+python src/run.py train --model vgg16 --epochs 15 --batch-size 64 --num-workers 8
+python src/train_orientation.py --epochs 20 --batch-size 64 --num-workers 8
 ```
 
-If VGG16 hits a CUDA out-of-memory error, drop `--batch-size` (try 64, then 32); if
-`nvidia-smi` shows most of the 16GB sitting unused, you can push it higher than 128.
-With the full ~207k-crop dataset, each epoch has far more batches than our dev runs,
-so expect individual epochs to take meaningfully longer even though the GPU itself
-is much faster - the `--validations-per-epoch`/`--patience` early-stopping behavior
-below still applies the same way regardless of dataset size.
+These are deliberately moderate (2x the locally-validated sizes), not maxed out to
+whatever fits in 16GB. Going much larger has two real costs beyond memory: very large
+batches tend to converge to "sharper" minima that generalize worse (Keskar et al.
+2016), and the "linear scaling rule" (Goyal et al. 2017) says learning rate should
+scale roughly with batch size to keep training dynamics comparable - jumping batch
+size 8x (e.g. to 256) without also raising `--lr` from its default `1e-3` risks
+under-training relative to what was already validated at batch 32 locally. If you do
+want to push batch size further, raise `--lr` proportionally rather than leaving it
+at the default.
+
+If VGG16 still hits a CUDA out-of-memory error even at these sizes, drop `--batch-size`
+further (32, then 16). With the full ~207k-crop dataset, each epoch has far more
+batches than our dev runs, so expect individual epochs to take meaningfully longer
+even though the GPU itself is much faster - the `--validations-per-epoch`/`--patience`
+early-stopping behavior below still applies the same way regardless of dataset size.
 
 Useful flags on `run.py train` (see `python src/run.py train --help` for the full list):
 - `--validations-per-epoch` (default 5) and `--patience` (default 10) control the
   early-stopping behavior - training stops once validation accuracy hasn't improved
   for `patience` consecutive checks, so an over-generous `--epochs` is safe to set.
+- `--val-fraction` (default 0.15) - fraction of the **train** split held out as a
+  genuine validation set, used only for early-stopping/checkpoint-selection. The
+  **test** split (`data/classification/test`) is never touched during training at
+  all - it's reserved exclusively for `evaluate.py` below, so reported test metrics
+  are a true measure of generalization, not data the training loop already tuned to.
 - `--num-workers` (default 4) - raise this if the VM has more CPU cores, to keep the
   GPU fed with data during augmentation/loading.
 - `--max-train-samples` / `--max-val-samples` - subsample for a quick smoke test
@@ -258,16 +294,32 @@ Useful flags on `run.py train` (see `python src/run.py train --help` for the ful
 Checkpoints land in `checkpoints/{scratch,vgg16,orientation}.pt` (best validation
 accuracy so far, overwritten as training improves).
 
-## 7. Run predictions
+## 7. Evaluate: accuracy, per-class precision/recall/F1, confusion matrix
 
-**(on the VM, or locally if you've pulled a checkpoint back - see step 8)**
+Run this on the VM right after training, against the held-out test split - much
+faster here than locally, and the GPU makes quick work of a full-dataset pass:
+
+**(on the VM)**
+```bash
+python src/run.py evaluate --model scratch
+python src/run.py evaluate --model vgg16
+```
+Prints overall accuracy, a per-class precision/recall/F1 table (via scikit-learn's
+`classification_report`), and a full confusion matrix (rows=true label, cols=predicted)
+as a plain text table - no extra plotting dependency needed. Use `--checkpoint` to
+point at a specific `.pt` file if you want to compare checkpoints, or `--data-dir` to
+evaluate against a different dataset.
+
+## 8. Run predictions
+
+**(on the VM, or locally if you've pulled a checkpoint back - see step 9)**
 ```bash
 python src/run.py predict --model vgg16 --image data/sample_test/images/1.png --save-vis out.png --correct-orientation
 ```
 On Windows, the same command works identically in PowerShell (no line-continuation
 needed here since it's short enough for one line).
 
-## 8. Retrieve results and shut down
+## 9. Retrieve results and shut down
 
 Pull the trained checkpoints back to your local machine - run this from a **local**
 PowerShell window, not the SSH session:
