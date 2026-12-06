@@ -28,9 +28,8 @@ def train_orientation(data_dir, epochs=10, batch_size=32, lr=1e-3, num_workers=4
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     pin_memory = device.type == "cuda"
 
-    transform = build_transform()
-    train_ds = DigitCropDataset(data_dir / "train", transform=transform)
-    val_ds = DigitCropDataset(data_dir / "test", transform=transform)
+    train_ds = DigitCropDataset(data_dir / "train", transform=build_transform(train=True))
+    val_ds = DigitCropDataset(data_dir / "test", transform=build_transform(train=False))
     train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True,
                                num_workers=num_workers, pin_memory=pin_memory)
     val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False,

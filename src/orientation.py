@@ -55,13 +55,15 @@ def rotate_by(image, angle):
     return image if angle == 0 else cv2.rotate(image, _ROTATE[angle])
 
 
-def build_transform():
-    return transforms.Compose([
-        transforms.ToPILImage(),
-        transforms.Resize((INPUT_SIZE, INPUT_SIZE)),
-        transforms.ToTensor(),
-        transforms.Normalize(MEAN, STD),
-    ])
+def build_transform(train=False):
+    ops = [transforms.ToPILImage(), transforms.Resize((INPUT_SIZE, INPUT_SIZE))]
+    if train:
+        # Lighting robustness only - no rotation/shear augmentation here, since
+        # rotation IS this model's label and perturbing it would corrupt the
+        # training signal.
+        ops.append(transforms.ColorJitter(brightness=0.3, contrast=0.3))
+    ops += [transforms.ToTensor(), transforms.Normalize(MEAN, STD)]
+    return transforms.Compose(ops)
 
 
 def load_orientation_model(device, checkpoint_path):

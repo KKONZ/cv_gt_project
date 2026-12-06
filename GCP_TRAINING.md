@@ -1,0 +1,243 @@
+# Training on a GCP GPU VM
+
+This walks through provisioning a GCP GPU VM, getting the code and SVHN data onto it,
+and running the full data-prep + training pipeline there. The project code itself is
+OS-agnostic (all paths are built with `pathlib`, nothing is hardcoded to Windows), but
+the *shell commands* in this doc differ depending on where they run:
+
+- **(local)** - runs on your own machine to control/talk to the VM. Shown in
+  PowerShell syntax, since that's this machine's shell. `gcloud` itself behaves
+  identically cross-platform; only line-continuation syntax differs (PowerShell uses
+  a backtick `` ` ``, bash uses `\`) - the multi-line command below uses backticks.
+- **(on the VM)** - runs inside the SSH session, on the VM's Linux OS, regardless of
+  what OS you're SSH'ing in from. These are bash commands since the VM runs Linux.
+
+## 1. Create the VM
+
+Use a GCP **Deep Learning VM** image rather than a bare image - it comes with an
+NVIDIA driver and CUDA preinstalled, which avoids manual driver setup. Pick a GPU
+type based on budget (a T4 is cheap and sufficient for this project's scale; a
+V100 will meaningfully speed up VGG16 training).
+
+Verified against this project (`gcp-vertex-demo-515417`)'s actual quota: **`us-central1-a`**
+has both T4 and V100 capacity, and the project already has quota=1 for each (no quota
+increase request needed). A100 is physically available in that zone too, but this
+project's A100 quota is currently 0 - request a quota increase first if you want one.
+
+Note: GCP deprecated the old generic `-latest-` rolling image family names (e.g. the
+`pytorch-latest-gpu` family no longer exists) in favor of explicit version-pinned
+families. Verified current family as of this writing:
+`pytorch-2-9-cu129-ubuntu-2204-nvidia-580` (PyTorch 2.9, CUDA 12.9, driver 580) - far
+newer than our pinned `torch==1.10.0`, but that's fine per the CUDA-compatibility notes
+below. If this family also 404s by the time you run this, list current options with
+`gcloud compute images list --project=deeplearning-platform-release --filter="family~pytorch"`.
+
+**(local - PowerShell)**
+```powershell
+gcloud compute instances create cv-gt-trainer `
+    --zone=us-central1-f `
+    --machine-type=n1-standard-8 `
+    --accelerator="type=nvidia-tesla-t4,count=1" `
+    --image-family=pytorch-2-9-cu129-ubuntu-2204-nvidia-580 `
+    --image-project=deeplearning-platform-release `
+    --maintenance-policy=TERMINATE `
+    --boot-disk-size=200GB
+```
+
+--accelerator="type=nvidia-tesla-v100,count=1"
+
+(Bumped `--boot-disk-size` to 200GB - under that, GCP warns about poor I/O performance,
+and we also need room for the SVHN tarballs, extracted images, and generated datasets.)
+
+SSH in once it's up:
+
+**(local)**
+```powershell
+gcloud compute ssh cv-gt-trainer --zone=us-central1-a
+```
+
+Everything from here through step 7 happens inside that SSH session, on the VM.
+
+**Remember to stop or delete the instance when you're done training** - GPU VMs bill
+continuously while running, including idle time.
+
+## 2. Get the code onto the VM
+
+Cleanest option: push this repo to a GitHub remote and clone it on the VM.
+
+**(on the VM)**
+```bash
+git clone https://github.com/KKONZ/cv_gt_project.git cv_gt_project
+cd cv_gt_project
+```
+
+Alternative, directly from your local machine (no GitHub needed) - run this instead
+of the `git clone` above, from a **new local** PowerShell window (not the SSH session):
+
+**(local)**
+```powershell
+gcloud compute scp --recurse .\cv_gt_project cv-gt-trainer:~/ --zone=us-central1-a
+```
+
+## 3. Get the SVHN data onto the VM
+
+Skip transferring from your laptop - download directly from the source on the VM
+into `data/raw/` (the default location `data_prep/make_sample_data.py` expects):
+
+**(on the VM)**
+```bash
+mkdir -p data/raw
+cd data/raw
+wget http://ufldl.stanford.edu/housenumbers/train.tar.gz
+wget http://ufldl.stanford.edu/housenumbers/test.tar.gz
+cd ../..
+```
+
+If you want to train on more data than the two curated samples support (see the
+comparable-project numbers below), also grab the `extra` split:
+
+**(on the VM)**
+```bash
+wget http://ufldl.stanford.edu/housenumbers/extra.tar.gz -P data/raw/
+```
+(`extra.tar.gz` isn't wired into `make_sample_data.py` yet - treat it as a future
+addition if you need the dataset much larger than `train`+`test` alone provide.)
+
+## 4. Set up the Python environment
+
+This project's environment is pinned in `src/cv_proj.yml` (conda) / `src/requirements.txt`
+(pip) - both list the exact same required packages. Conda is recommended since it
+pins the exact Python 3.8.8 interpreter the project specifies, independent of
+whatever Python the VM's base image ships:
+
+**(on the VM)**
+```bash
+conda env create -f src/cv_proj.yml
+conda activate cv_proj
+```
+
+Or with pip into an existing Python 3.8 environment:
+
+**(on the VM)**
+```bash
+pip install -r src/requirements.txt
+```
+
+Verify PyTorch sees the GPU before going further:
+
+**(on the VM)**
+```bash
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+```
+
+Note: `tensorflow-gpu==2.5.0` in the requirements expects an older CUDA/cuDNN
+combination than a modern GCP image typically ships. If TensorFlow prints a
+"could not find CUDA libraries" warning, that's expected and harmless - nothing in
+this codebase imports or calls TensorFlow, so it has no effect on training.
+
+### Troubleshooting CUDA/GPU setup
+
+- **`torch.cuda.is_available()` returns `False`**: this means the VM itself doesn't
+  have a working NVIDIA driver, not a package-version problem - PyTorch wheels bundle
+  their own CUDA runtime and only need the driver to be new enough (any current GCP
+  driver qualifies, since drivers are backward-compatible with older CUDA toolkits).
+  Check `nvidia-smi` runs and shows the GPU; if it doesn't, the Deep Learning VM image
+  either failed its driver auto-install or you're on a plain image that never had the
+  driver installed in the first place.
+- **`pip install -r src/requirements.txt` fails trying to find a `torch` wheel**:
+  almost certainly a Python version mismatch - `torch==1.10.0` has no wheel for
+  Python 3.10+, and many current VM base images default to a newer system Python.
+  Use the conda path above (`python=3.8.8` is pinned in `cv_proj.yml`) instead of
+  installing into the VM's default Python.
+- **TensorFlow prints a CUDA/cuDNN warning on import**: expected, harmless, ignore it
+  - see note above.
+- **`gcloud compute instances create` fails with a quota or availability error**:
+  unrelated to this repo - new GCP projects often start with zero GPU quota in most
+  regions (request a quota increase in the Console) and not every GPU type is
+  available in every zone (try a different `--zone`).
+- **`ZONE_RESOURCE_POOL_EXHAUSTED`**: the zone itself is just out of physical T4
+  capacity right now (common for T4s specifically, since they're in high demand) -
+  this is transient, not a quota/config problem. GPU quota is allocated at the
+  **region** level, so any zone within `us-central1` shares the same quota=1 we
+  verified; just retry with a different zone in the same region, e.g.
+  `us-central1-b`, `-c`, or `-f` (all confirmed to offer T4 capacity). If every zone
+  in the region is exhausted, swap `--accelerator="type=nvidia-tesla-v100,count=1"`
+  instead (also quota=1 on this project) - the same Deep Learning VM image works
+  with either GPU type, no other flags need to change.
+
+## 5. Curate the data and build the training datasets
+
+All commands below run from the repo root, on the VM. `data_prep/make_sample_data.py`
+defaults to `data/raw/train.tar.gz` / `data/raw/test.tar.gz` (matching step 3 above)
+and curates `n-train`/`n-test` images into `data/sample_train/` and `data/sample_test/`:
+
+**(on the VM)**
+```bash
+python data_prep/make_sample_data.py --n-train 2500 --n-test 500
+```
+Given the ~100x data-scale gap found against a comparable published project (which
+used ~473,000 balanced training crops to reach 94-96% test accuracy - see
+`report_scratch.txt`/project memory for the full citation), push `--n-train` well
+beyond the defaults if GPU time allows - the whole SVHN train split has 33,402 images.
+
+Build the crop-level classification dataset (positives from ground-truth digit boxes,
+negatives auto-mined from MSER proposals) and the orientation-check dataset:
+
+**(on the VM)**
+```bash
+python data_prep/make_classification_dataset.py
+python data_prep/make_orientation_dataset.py
+```
+
+## 6. Train
+
+Run from the repo root on the VM (these scripts resolve all their own paths via
+`pathlib`, so they don't need to be run from inside `src/`):
+
+**(on the VM)**
+```bash
+python src/run.py train --model scratch --epochs 30 --batch-size 64
+python src/run.py train --model vgg16 --epochs 15 --batch-size 32
+python src/train_orientation.py --epochs 20 --batch-size 32
+```
+
+Useful flags on `run.py train` (see `python src/run.py train --help` for the full list):
+- `--validations-per-epoch` (default 5) and `--patience` (default 10) control the
+  early-stopping behavior - training stops once validation accuracy hasn't improved
+  for `patience` consecutive checks, so an over-generous `--epochs` is safe to set.
+- `--num-workers` (default 4) - raise this if the VM has more CPU cores, to keep the
+  GPU fed with data during augmentation/loading.
+- `--max-train-samples` / `--max-val-samples` - subsample for a quick smoke test
+  before committing to a long real run.
+
+Checkpoints land in `checkpoints/{scratch,vgg16,orientation}.pt` (best validation
+accuracy so far, overwritten as training improves).
+
+## 7. Run predictions
+
+**(on the VM, or locally if you've pulled a checkpoint back - see step 8)**
+```bash
+python src/run.py predict --model vgg16 --image data/sample_test/images/1.png --save-vis out.png --correct-orientation
+```
+On Windows, the same command works identically in PowerShell (no line-continuation
+needed here since it's short enough for one line).
+
+## 8. Retrieve results and shut down
+
+Pull the trained checkpoints back to your local machine - run this from a **local**
+PowerShell window, not the SSH session:
+
+**(local)**
+```powershell
+gcloud compute scp --recurse cv-gt-trainer:~/cv_gt_project/checkpoints .\checkpoints --zone=us-central1-a
+```
+
+Then stop (to resume later, still billed for disk) or delete (fully stop billing)
+the instance:
+
+**(local)**
+```powershell
+gcloud compute instances stop cv-gt-trainer --zone=us-central1-a
+# or, if you're fully done with it:
+gcloud compute instances delete cv-gt-trainer --zone=us-central1-a
+```

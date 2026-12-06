@@ -27,11 +27,17 @@ def build_transform(model_name, train):
 
     ops = [transforms.ToPILImage(), transforms.Resize((size, size))]
     if train:
-        # Address lighting/pose variation the preprocessing stage doesn't fully
-        # normalize, on top of the Preprocess.normalize_lighting/denoise steps.
+        # Address lighting/pose/scale variation the preprocessing stage doesn't
+        # fully normalize, on top of Preprocess.normalize_lighting/denoise.
+        # degrees=180 samples uniformly over the full circle (per the earlier
+        # explicit choice to cover any angle, accepting 6/9 ambiguity as a
+        # known cost); translate/scale/shear cover the "transformed images"
+        # case (off-center crops, varying distance, slight camera tilt);
+        # RandomPerspective covers viewpoint distortion from off-angle photos.
         ops += [
             transforms.ColorJitter(brightness=0.3, contrast=0.3),
-            transforms.RandomRotation(10),
+            transforms.RandomAffine(degrees=180, translate=(0.1, 0.1), scale=(0.8, 1.2), shear=10),
+            transforms.RandomPerspective(distortion_scale=0.2, p=0.3),
         ]
     ops.append(transforms.ToTensor())
     if train:

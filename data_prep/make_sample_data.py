@@ -74,12 +74,17 @@ def curate_sample(tar_path, split, count, out_dir):
 
 
 if __name__ == "__main__":
+    base = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--train-tar", default=r"C:\Users\karlk\Downloads\train.tar.gz")
-    parser.add_argument("--test-tar", default=r"C:\Users\karlk\Downloads\test.tar.gz")
+    parser.add_argument("--train-tar", default=base / "data" / "raw" / "train.tar.gz",
+                         help="Path to SVHN train.tar.gz (download from "
+                              "http://ufldl.stanford.edu/housenumbers/train.tar.gz). "
+                              "Defaults to data/raw/train.tar.gz under the project root.")
+    parser.add_argument("--test-tar", default=base / "data" / "raw" / "test.tar.gz",
+                         help="Path to SVHN test.tar.gz, same source as above.")
     parser.add_argument("--n-train", type=int, default=650, help="Number of training images to sample")
     parser.add_argument("--n-test", type=int, default=130, help="Number of test images to sample")
-    parser.add_argument("--out-dir", default=Path(__file__).resolve().parent.parent / "data")
+    parser.add_argument("--out-dir", default=base / "data")
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir)
