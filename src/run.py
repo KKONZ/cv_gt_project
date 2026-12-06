@@ -1,6 +1,7 @@
 import argparse
 from pathlib import Path
 
+import evaluate as evaluate_module
 import predict as predict_module
 import train as train_module
 
@@ -27,6 +28,9 @@ def main():
                                help="How many validation checks to run per epoch")
     train_parser.add_argument("--patience", type=int, default=10,
                                help="Stop early after this many validation checks with no improvement")
+    train_parser.add_argument("--val-fraction", type=float, default=0.15,
+                               help="Fraction of the train split held out as a genuine validation set "
+                                    "(the test split is never used during training - see evaluate.py)")
 
     predict_parser = subparsers.add_parser("predict", help="Run region proposal + classification on a single image")
     predict_parser.add_argument("--model", choices=["scratch", "vgg16"], required=True)
@@ -42,19 +46,30 @@ def main():
     predict_parser.add_argument("--orientation-checkpoint", default=None,
                                  help="Defaults to checkpoints/orientation.pt")
 
+    eval_parser = subparsers.add_parser("evaluate", help="Report accuracy, per-class precision/recall/F1, "
+                                                          "and a confusion matrix on the held-out test split")
+    eval_parser.add_argument("--model", choices=["scratch", "vgg16"], required=True)
+    eval_parser.add_argument("--data-dir", default=DEFAULT_DATA_DIR)
+    eval_parser.add_argument("--checkpoint", default=None, help="Defaults to checkpoints/<model>.pt")
+    eval_parser.add_argument("--batch-size", type=int, default=64)
+    eval_parser.add_argument("--num-workers", type=int, default=4)
+
     args = parser.parse_args()
 
     if args.command == "train":
         train_module.train(args.data_dir, args.model, epochs=args.epochs, batch_size=args.batch_size, lr=args.lr,
                             num_workers=args.num_workers, max_train_samples=args.max_train_samples,
                             max_val_samples=args.max_val_samples, validations_per_epoch=args.validations_per_epoch,
-                            patience=args.patience)
+                            patience=args.patience, val_fraction=args.val_fraction)
     elif args.command == "predict":
         predict_module.predict(args.image, args.model, checkpoint_path=args.checkpoint,
                                 proposal_method=args.proposal_method, conf_threshold=args.conf_threshold,
                                 nms_iou=args.nms_iou, save_vis=args.save_vis,
                                 correct_rotation=args.correct_orientation,
                                 orientation_checkpoint=args.orientation_checkpoint)
+    elif args.command == "evaluate":
+        evaluate_module.evaluate(args.data_dir, args.model, checkpoint_path=args.checkpoint,
+                                  batch_size=args.batch_size, num_workers=args.num_workers)
 
 
 if __name__ == "__main__":

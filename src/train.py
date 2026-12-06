@@ -1,3 +1,4 @@
+import random
 import sys
 import time
 from pathlib import Path
@@ -134,6 +135,33 @@ def run_training(model, train_loader, val_loader, optimizer, criterion, device,
     return best_val_acc
 
 
+def split_train_val(data_dir, model_name, val_fraction=0.15, seed=0,
+                     max_train_samples=None, max_val_samples=None):
+    """Carve a genuine validation set out of the TRAIN split, rather than using
+    the held-out "test" split as validation during training. Using "test" as
+    the training-time validation set (the original approach here) means
+    early-stopping/checkpoint-selection implicitly tunes to it, so a later
+    evaluate.py run against "test" would be optimistic, not a true measure of
+    generalization. The "test" split is now reserved exclusively for
+    evaluate.py, never touched during training."""
+    full = DigitCropDataset(data_dir / "train")  # read items only; transform added below
+    items = list(full.items)
+    random.Random(seed).shuffle(items)
+    n_val = max(1, int(len(items) * val_fraction))
+    val_items, train_items = items[:n_val], items[n_val:]
+
+    if max_train_samples is not None:
+        train_items = train_items[:max_train_samples]
+    if max_val_samples is not None:
+        val_items = val_items[:max_val_samples]
+
+    train_ds = DigitCropDataset(data_dir / "train", transform=build_transform(model_name, train=True))
+    train_ds.items = train_items
+    val_ds = DigitCropDataset(data_dir / "train", transform=build_transform(model_name, train=False))
+    val_ds.items = val_items
+    return train_ds, val_ds
+
+
 def compute_class_weights(dataset, num_classes, device):
     """Inverse-frequency class weights (sklearn 'balanced' formula), so the
     majority "not a digit" class (~65% of crops) doesn't dominate the loss."""
@@ -146,22 +174,22 @@ def compute_class_weights(dataset, num_classes, device):
 
 
 def train(data_dir, model_name, epochs=10, batch_size=32, lr=1e-3, num_workers=4,
-          max_train_samples=None, max_val_samples=None, validations_per_epoch=5, patience=10):
+          max_train_samples=None, max_val_samples=None, validations_per_epoch=5, patience=10,
+          val_fraction=0.15):
     data_dir = Path(data_dir)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     pin_memory = device.type == "cuda"
 
-    train_ds = DigitCropDataset(data_dir / "train", transform=build_transform(model_name, train=True),
-                                 max_items=max_train_samples)
-    val_ds = DigitCropDataset(data_dir / "test", transform=build_transform(model_name, train=False),
-                               max_items=max_val_samples)
+    train_ds, val_ds = split_train_val(data_dir, model_name, val_fraction=val_fraction,
+                                        max_train_samples=max_train_samples, max_val_samples=max_val_samples)
     train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True,
                                num_workers=num_workers, pin_memory=pin_memory)
     val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False,
                              num_workers=num_workers, pin_memory=pin_memory)
 
-    print(f"Training {model_name} on {device}: {len(train_ds)} train / {len(val_ds)} val crops, "
-          f"batch_size={batch_size}, num_workers={num_workers}")
+    print(f"Training {model_name} on {device}: {len(train_ds)} train / {len(val_ds)} val crops "
+          f"(val carved out of the train split, {val_fraction:.0%} held out; test split is never "
+          f"touched during training - see evaluate.py), batch_size={batch_size}, num_workers={num_workers}")
 
     class_weights = compute_class_weights(train_ds, NUM_CLASSES, device)
     print(f"Class weights (inverse frequency): {class_weights.tolist()}")

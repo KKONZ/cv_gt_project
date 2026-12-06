@@ -180,6 +180,31 @@ used ~473,000 balanced training crops to reach 94-96% test accuracy - see
 `report_scratch.txt`/project memory for the full citation), push `--n-train` well
 beyond the defaults if GPU time allows - the whole SVHN train split has 33,402 images.
 
+### Training on the full dataset (recommended now that you have a V100)
+
+Use the entire train/test split instead of a small sample - no code changes needed,
+just bigger numbers (train has 33,402 images, test has 13,068):
+
+**(on the VM)**
+```bash
+python data_prep/make_sample_data.py --n-train 33402 --n-test 13068
+```
+
+Based on the crop-per-image ratio observed on our small dev sample (~6.2 crops/image
+for train, ~5.5 for test - digitStruct ground-truth boxes plus auto-mined negatives),
+this should yield roughly **~207,000 train crops / ~72,000 test crops** once you run
+`make_classification_dataset.py` below - not quite the comparable project's ~473,000,
+but a huge step up from our ~4,000-crop dev dataset, and closer still if you also pull
+in `extra.tar.gz` (not currently wired into these scripts - a `--extra-tar` flag and a
+third split would need to be added to `make_sample_data.py`/`make_classification_dataset.py`
+if you want to push further).
+
+**Time budget**: `make_classification_dataset.py` runs MSER on every image single-threaded
+on CPU (not GPU-accelerated) at roughly 0.15-0.2s/image. At full scale that's
+**~1.5-2 hours** for the combined train+test build - budget for this before training even
+starts, and it's a good candidate to kick off and let run in the background while you do
+something else, since it doesn't touch the GPU at all.
+
 Build the crop-level classification dataset (positives from ground-truth digit boxes,
 negatives auto-mined from MSER proposals) and the orientation-check dataset:
 
@@ -192,14 +217,34 @@ python data_prep/make_orientation_dataset.py
 ## 6. Train
 
 Run from the repo root on the VM (these scripts resolve all their own paths via
-`pathlib`, so they don't need to be run from inside `src/`):
+`pathlib`, so they don't need to be run from inside `src/`).
+
+### Sizing batch size and workers for a V100
+
+A V100 (16GB VRAM) has roughly 4x the memory of the ~4GB GPU this was originally
+tuned against locally (where VGG16 at batch_size=32 used ~3.9GB) - scale batch size
+up accordingly, and match `--num-workers` to the VM's actual CPU count (`nproc`;
+`n1-standard-8` has 8 vCPUs):
 
 **(on the VM)**
 ```bash
-python src/run.py train --model scratch --epochs 30 --batch-size 64
-python src/run.py train --model vgg16 --epochs 15 --batch-size 32
-python src/train_orientation.py --epochs 20 --batch-size 32
+nvidia-smi --query-gpu=memory.total --format=csv   # confirm actual VRAM
+nproc                                                # confirm actual CPU count
 ```
+
+**(on the VM)**
+```bash
+python src/run.py train --model scratch --epochs 30 --batch-size 256 --num-workers 8
+python src/run.py train --model vgg16 --epochs 15 --batch-size 128 --num-workers 8
+python src/train_orientation.py --epochs 20 --batch-size 128 --num-workers 8
+```
+
+If VGG16 hits a CUDA out-of-memory error, drop `--batch-size` (try 64, then 32); if
+`nvidia-smi` shows most of the 16GB sitting unused, you can push it higher than 128.
+With the full ~207k-crop dataset, each epoch has far more batches than our dev runs,
+so expect individual epochs to take meaningfully longer even though the GPU itself
+is much faster - the `--validations-per-epoch`/`--patience` early-stopping behavior
+below still applies the same way regardless of dataset size.
 
 Useful flags on `run.py train` (see `python src/run.py train --help` for the full list):
 - `--validations-per-epoch` (default 5) and `--patience` (default 10) control the
