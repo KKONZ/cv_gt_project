@@ -70,16 +70,30 @@ def assemble_number(detections):
     return "".join(str(digit) for _, digit, _ in ordered)
 
 
-def draw_detections(image, detections, out_path):
+def draw_detections(image, detections, out_path, min_display_size=400):
+    """Draws per-digit boxes/labels plus the final assembled number. Many
+    SVHN source images are tiny (some well under 100px) - a fixed font/box
+    size overflows a frame that small and renders as an illegible blob, so
+    small images are upscaled first (detection boxes scaled to match) to
+    guarantee a legible minimum size regardless of source resolution."""
     vis = image.copy()
-    for (x, y, w, h), digit, conf in detections:
-        cv2.rectangle(vis, (x, y), (x + w, y + h), (0, 255, 0), 2)
+    h, w = vis.shape[:2]
+    scale = max(1.0, min_display_size / min(h, w))
+    if scale > 1.0:
+        vis = cv2.resize(vis, (int(round(w * scale)), int(round(h * scale))), interpolation=cv2.INTER_CUBIC)
+
+    font_scale = max(0.4, min(1.0, vis.shape[1] / 500))
+    thickness = max(1, round(font_scale * 2))
+
+    for (x, y, bw, bh), digit, conf in detections:
+        x, y, bw, bh = (int(round(v * scale)) for v in (x, y, bw, bh))
+        cv2.rectangle(vis, (x, y), (x + bw, y + bh), (0, 255, 0), max(1, thickness - 1))
         cv2.putText(vis, f"{digit} ({conf:.2f})", (x, max(0, y - 5)),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
+                    cv2.FONT_HERSHEY_SIMPLEX, font_scale * 0.6, (0, 255, 0), thickness)
 
     number = assemble_number(detections)
-    cv2.putText(vis, f"Predicted: {number}", (10, 30),
-                cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
+    cv2.putText(vis, f"Predicted: {number}", (10, int(30 * font_scale) + 10),
+                cv2.FONT_HERSHEY_SIMPLEX, font_scale, (0, 0, 255), thickness)
     cv2.imwrite(str(out_path), vis)
 
 

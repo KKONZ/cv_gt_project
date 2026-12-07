@@ -18,7 +18,7 @@ from pathlib import Path
 
 import torch
 
-from predict import assemble_number, classify_and_assemble, load_model, propose_regions_for_image
+from predict import assemble_number, classify_and_assemble, draw_detections, load_model, propose_regions_for_image
 
 
 def remap_label(label):
@@ -135,6 +135,37 @@ def evaluate_sequences_multi(sample_dir, model_names, checkpoint_paths=None, pro
         accuracy = _print_report(model_name, proposal_method, results[model_name])
         summary[model_name] = (accuracy, results[model_name])
     return summary
+
+
+def save_example_visualizations(sample_dir, model_name, image_names, checkpoint_path=None,
+                                 proposal_method="mser", conf_threshold=0.5, nms_iou=0.3,
+                                 out_dir="demo_predictions"):
+    """Re-run the pipeline on a specific handful of images (e.g. the
+    correct/incorrect examples printed after evaluate_sequences_multi) and
+    save annotated visualizations (boxes + predicted number, via
+    predict.py's draw_detections) instead of just the text summary. Cheap to
+    re-run on a small example list rather than saving a visualization for
+    every evaluated image up front."""
+    sample_dir = Path(sample_dir)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = load_model(model_name, checkpoint_path, device)
+
+    saved_paths = []
+    for name in image_names:
+        image_path = sample_dir / "images" / name
+        image, boxes = propose_regions_for_image(str(image_path), proposal_method=proposal_method,
+                                                  device=device, verbose=False)
+        detections = classify_and_assemble(image, boxes, model, model_name, conf_threshold=conf_threshold,
+                                            nms_iou=nms_iou, device=device, verbose=False)
+        out_path = out_dir / f"{model_name}_{name}"
+        draw_detections(image, detections, out_path)
+        saved_paths.append(out_path)
+
+    print(f"Saved {len(saved_paths)} annotated images to {out_dir}")
+    return saved_paths
 
 
 if __name__ == "__main__":
