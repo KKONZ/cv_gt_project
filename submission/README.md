@@ -1,7 +1,7 @@
 # cv_gt_project
 
-GT computer vision final project: a two-stage SVHN (Street View House Numbers) digit
-detection and recognition pipeline. Region proposal (MSER / sliding-window + image
+GT computer vision final project: a two-stage CNN digit detection and recognition pipeline, trained
+and evaluated on SVHN (Street View House Numbers). Region proposal (MSER / sliding-window + image
 pyramid) is kept fully separate from classification (two CNNs: a from-scratch
 architecture and a fine-tuned VGG16), followed by non-max suppression and a
 left-to-right/top-to-bottom sequence-assembly step.
