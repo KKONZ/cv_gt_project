@@ -1,5 +1,8 @@
 data/
 checkpoints/
+reports/
+graded_images/
+demo_predictions/
 __pycache__/
 *.pyc
 classification.zip

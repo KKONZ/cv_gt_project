@@ -1,7 +1,7 @@
 """Train the standalone orientation-detection classifier (src/orientation.py).
 
 Separate task, separate model, separate checkpoint (checkpoints/orientation.pt)
-from digit classification - run this on its own, independent of run.py train.
+from digit classification - run this on its own, independent of cli.py train.
 See data_prep/make_orientation_dataset.py for the dataset this expects.
 """
 

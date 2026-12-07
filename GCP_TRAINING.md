@@ -397,8 +397,8 @@ nproc                                                # confirm actual CPU count
 
 **(on the VM)**
 ```bash
-python src/run.py train --model scratch --epochs 30 --batch-size 128 --num-workers 8
-python src/run.py train --model vgg16 --epochs 15 --batch-size 64 --num-workers 8
+python src/cli.py train --model scratch --epochs 30 --batch-size 128 --num-workers 8
+python src/cli.py train --model vgg16 --epochs 15 --batch-size 64 --num-workers 8
 python src/train_orientation.py --epochs 20 --batch-size 64 --num-workers 8
 ```
 
@@ -418,7 +418,7 @@ batches than our dev runs, so expect individual epochs to take meaningfully long
 even though the GPU itself is much faster - the `--validations-per-epoch`/`--patience`
 early-stopping behavior below still applies the same way regardless of dataset size.
 
-Useful flags on `run.py train` (see `python src/run.py train --help` for the full list):
+Useful flags on `cli.py train` (see `python src/cli.py train --help` for the full list):
 - `--validations-per-epoch` (default 5) and `--patience` (default 10) control the
   early-stopping behavior - training stops once validation accuracy hasn't improved
   for `patience` consecutive checks, so an over-generous `--epochs` is safe to set.
@@ -442,8 +442,8 @@ faster here than locally, and the GPU makes quick work of a full-dataset pass:
 
 **(on the VM)**
 ```bash
-python src/run.py evaluate --model scratch
-python src/run.py evaluate --model vgg16
+python src/cli.py evaluate --model scratch
+python src/cli.py evaluate --model vgg16
 ```
 Prints overall accuracy, a per-class precision/recall/F1 table (via scikit-learn's
 `classification_report`), and a full confusion matrix (rows=true label, cols=predicted)
@@ -455,7 +455,7 @@ evaluate against a different dataset.
 
 **(on the VM, or locally if you've pulled a checkpoint back - see step 9)**
 ```bash
-python src/run.py predict --model vgg16 --image data/sample_test/images/1.png --save-vis out.png --correct-orientation
+python src/cli.py predict --model vgg16 --image data/sample_test/images/1.png --save-vis out.png --correct-orientation
 ```
 On Windows, the same command works identically in PowerShell (no line-continuation
 needed here since it's short enough for one line).

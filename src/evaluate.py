@@ -1,6 +1,6 @@
 """Evaluate a trained checkpoint on its held-out test split: overall accuracy,
 per-class precision/recall/F1, and a confusion matrix. Separate from training -
-run this after run.py train has produced a checkpoint.
+run this after cli.py train has produced a checkpoint.
 """
 
 import argparse
