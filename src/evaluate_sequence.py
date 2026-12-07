@@ -18,11 +18,11 @@ from pathlib import Path
 
 import torch
 
-from box_utils import non_max_suppression
+from box_utils import class_aware_non_max_suppression
 from models import BACKGROUND_CLASS
 from predict import (DEFAULT_CONF_THRESHOLD, DEFAULT_NMS_IOU, assemble_number, build_transform,
-                      classify_and_assemble, classify_boxes, draw_detections, load_model,
-                      propose_regions_for_image)
+                      classify_and_assemble, classify_boxes, draw_detections, filter_by_size_consistency,
+                      load_model, propose_regions_for_image)
 
 
 def remap_label(label):
@@ -141,19 +141,20 @@ def evaluate_sequences_multi(sample_dir, model_names, checkpoint_paths=None, pro
     return summary
 
 
-def sweep_params(sample_dir, model_name, conf_thresholds, nms_ious, checkpoint_path=None,
-                  proposal_method="mser", max_images=None):
+def sweep_params(sample_dir, model_name, conf_thresholds, nms_ious, size_ratios=(None,),
+                  checkpoint_path=None, proposal_method="mser", max_images=None):
     """Classify each image's candidate regions ONCE, then try every
-    (conf_threshold, nms_iou) combination against that same cached (box,
-    pred, confidence) data - neither parameter affects region proposal or
-    classification, so both can be swept together without redoing either.
-    Useful when 'too_long' (spurious extra digit) dominates the failure-mode
-    breakdown: a stricter confidence threshold AND a more aggressive (lower)
-    nms_iou each independently reduce it (MSER often proposes multiple
-    nested/partial boxes around one physical digit with surprisingly low IoU
-    to each other, which a too-strict nms_iou lets through as separate
-    detections) - sweeping both finds the actual joint optimum instead of
-    tuning one at a time."""
+    (conf_threshold, nms_iou, size_ratio) combination against that same
+    cached (box, pred, confidence) data - none of these three parameters
+    affect region proposal or classification, so all can be swept together
+    without redoing either. Useful when 'too_long' (spurious extra digit)
+    dominates the failure-mode breakdown: a stricter confidence threshold, a
+    more aggressive (lower) nms_iou, and a tighter size_ratio
+    (filter_by_size_consistency) each independently reduce it through
+    different signals (confidence, spatial overlap, box-size outliers) -
+    sweeping all three finds the actual joint optimum instead of tuning one
+    at a time. size_ratios defaults to (None,) (disabled) to keep this a 2D
+    sweep unless explicitly asked for the 3rd dimension."""
     sample_dir = Path(sample_dir)
     with open(sample_dir / "digitStruct.json") as f:
         annotations = json.load(f)
@@ -180,28 +181,31 @@ def sweep_params(sample_dir, model_name, conf_thresholds, nms_ious, checkpoint_p
     best = None
     for conf_threshold in conf_thresholds:
         for nms_iou in nms_ious:
-            correct = 0
-            counts = {}
-            for ground_truth, boxes, preds, confidences in cached:
-                detections = [(box, pred, conf) for box, pred, conf in zip(boxes, preds, confidences)
-                              if pred != BACKGROUND_CLASS and conf >= conf_threshold]
-                if detections:
-                    keep = non_max_suppression([d[0] for d in detections], [d[2] for d in detections],
-                                                iou_threshold=nms_iou)
-                    detections = [detections[i] for i in keep]
-                predicted = assemble_number(detections)
-                correct += predicted == ground_truth
-                mode = classify_failure(ground_truth, predicted)
-                counts[mode] = counts.get(mode, 0) + 1
+            for size_ratio in size_ratios:
+                correct = 0
+                counts = {}
+                for ground_truth, boxes, preds, confidences in cached:
+                    detections = [(box, pred, conf) for box, pred, conf in zip(boxes, preds, confidences)
+                                  if pred != BACKGROUND_CLASS and conf >= conf_threshold]
+                    if detections:
+                        keep = class_aware_non_max_suppression(
+                            [d[0] for d in detections], [d[2] for d in detections],
+                            [d[1] for d in detections], iou_threshold=nms_iou)
+                        detections = [detections[i] for i in keep]
+                        detections = filter_by_size_consistency(detections, max_ratio=size_ratio)
+                    predicted = assemble_number(detections)
+                    correct += predicted == ground_truth
+                    mode = classify_failure(ground_truth, predicted)
+                    counts[mode] = counts.get(mode, 0) + 1
 
-            accuracy = correct / len(cached) if cached else 0.0
-            breakdown = "  ".join(f"{k.split(' ')[0]}={v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1]))
-            print(f"conf_threshold={conf_threshold:.2f}  nms_iou={nms_iou:.2f}: "
-                  f"accuracy={accuracy:.4f} ({correct}/{len(cached)})   {breakdown}")
-            if best is None or accuracy > best[0]:
-                best = (accuracy, conf_threshold, nms_iou)
+                accuracy = correct / len(cached) if cached else 0.0
+                breakdown = "  ".join(f"{k.split(' ')[0]}={v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1]))
+                print(f"conf_threshold={conf_threshold:.2f}  nms_iou={nms_iou:.2f}  size_ratio={size_ratio}: "
+                      f"accuracy={accuracy:.4f} ({correct}/{len(cached)})   {breakdown}")
+                if best is None or accuracy > best[0]:
+                    best = (accuracy, conf_threshold, nms_iou, size_ratio)
 
-    print(f"\nBest: accuracy={best[0]:.4f} at conf_threshold={best[1]}, nms_iou={best[2]}")
+    print(f"\nBest: accuracy={best[0]:.4f} at conf_threshold={best[1]}, nms_iou={best[2]}, size_ratio={best[3]}")
     return best
 
 

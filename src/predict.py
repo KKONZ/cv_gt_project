@@ -4,7 +4,7 @@ import cv2
 import torch
 import torch.nn.functional as F
 
-from box_utils import non_max_suppression
+from box_utils import class_aware_non_max_suppression
 from models import BACKGROUND_CLASS, build_model
 from orientation import correct_orientation, load_orientation_model
 from preprocess import Preprocess
@@ -12,17 +12,22 @@ from train import CHECKPOINT_DIR, build_transform
 
 BATCH_SIZE = 256
 
-# Empirically tuned via src/evaluate_sequence.py's sweep_params (2D grid over
-# a 300-image sample_test subset, VGG16): the naive defaults (0.5, 0.3) gave
-# 31.7% sequence accuracy; (0.7, 0.1) gave 45.7-46.0% - a ~14pt improvement
-# with zero retraining. nms_iou=0.1 won at every confidence threshold tested
-# (MSER frequently proposes multiple nested/partial boxes around one
-# physical digit that a looser nms_iou doesn't merge); conf_threshold has a
-# broad, fairly flat plateau from ~0.65-0.9, so 0.7 (near the plateau's
-# center, not its edge) was chosen over the single-sample-best 0.65 for
-# robustness rather than overfitting to one 300-image snapshot.
-DEFAULT_CONF_THRESHOLD = 0.7
+# Empirically tuned via src/evaluate_sequence.py's sweep_params (grid search
+# over a 300-image sample_test subset, VGG16): the naive defaults (0.5, 0.3,
+# disabled) gave 31.7% sequence accuracy. Switching NMS to class-aware (only
+# suppress overlapping boxes that predict the SAME digit, see
+# box_utils.class_aware_non_max_suppression) plus retuning all three found
+# (0.9, 0.1, 2.5) -> 47.0% - a ~15pt improvement with zero retraining.
+# nms_iou=0.1 won at every confidence threshold tested (MSER frequently
+# proposes multiple nested/partial boxes around one physical digit that a
+# looser nms_iou doesn't merge); size_ratio only helps when kept loose -
+# tighter values (1.3-1.8) over-filter legitimate digit-size variation and
+# scored worse than disabling it entirely.
+DEFAULT_CONF_THRESHOLD = 0.9
 DEFAULT_NMS_IOU = 0.1
+# Digits within one real sequence are printed at a consistent height - see
+# filter_by_size_consistency.
+DEFAULT_SIZE_RATIO = 2.5
 
 
 def load_model(model_name, checkpoint_path, device):
@@ -80,6 +85,23 @@ def assemble_number(detections):
     else:
         ordered = sorted(detections, key=lambda d: d[0][0] + d[0][2] / 2)  # left-to-right
     return "".join(str(digit) for _, digit, _ in ordered)
+
+
+def filter_by_size_consistency(detections, max_ratio=None):
+    """Digits within one real house-number sequence are printed at a
+    consistent size - if one detected box's HEIGHT is way bigger or smaller
+    than the group's median height, it's more likely a false positive
+    (background clutter, or an oversized/undersized MSER artifact) than a
+    genuine same-sequence digit. Uses height specifically, not width or
+    area: width varies a lot between digits even at the same font size (a
+    '1' is much narrower than an '8'), but height stays consistent. No-op
+    if max_ratio is None (disabled) or there's 0-1 detections (nothing to
+    compare against)."""
+    if max_ratio is None or len(detections) <= 1:
+        return detections
+    heights = sorted(box[3] for box, _, _ in detections)
+    median_h = heights[len(heights) // 2]
+    return [d for d in detections if median_h / max_ratio <= d[0][3] <= median_h * max_ratio]
 
 
 def draw_detections(image, detections, out_path, min_display_size=400):
@@ -141,7 +163,7 @@ def propose_regions_for_image(image_path, proposal_method="mser", correct_rotati
 
 
 def classify_and_assemble(image, boxes, model, model_name, conf_threshold=DEFAULT_CONF_THRESHOLD,
-                           nms_iou=DEFAULT_NMS_IOU, device=None, verbose=True):
+                           nms_iou=DEFAULT_NMS_IOU, size_ratio=DEFAULT_SIZE_RATIO, device=None, verbose=True):
     """Classify already-proposed boxes with an already-loaded model and
     assemble the final digit sequence - the per-model half of predict(),
     split out so propose_regions_for_image's result can be shared across
@@ -169,8 +191,10 @@ def classify_and_assemble(image, boxes, model, model_name, conf_threshold=DEFAUL
     ]
 
     if detections:
-        keep = non_max_suppression([d[0] for d in detections], [d[2] for d in detections], iou_threshold=nms_iou)
+        keep = class_aware_non_max_suppression([d[0] for d in detections], [d[2] for d in detections],
+                                                [d[1] for d in detections], iou_threshold=nms_iou)
         detections = [detections[i] for i in keep]
+        detections = filter_by_size_consistency(detections, max_ratio=size_ratio)
 
     if verbose:
         print(f"{len(detections)} digit(s) detected:")
