@@ -11,27 +11,30 @@ import matplotlib.pyplot as plt
 REPORTS_DIR = Path(__file__).resolve().parent.parent / "reports"
 
 
-def plot_training_curve(history, model_name, best_step=None):
-    """Two-panel PNG: train loss overlaid with validation loss (left) and
-    validation accuracy (right), both vs. training step, sampled at each
-    validation check during run_training. `best_step` (the step the saved
-    checkpoint came from) is marked on both panels with a dotted vertical
-    line, so it's clear which point on the curve the reported numbers
-    actually correspond to."""
+def plot_training_curve(train_history, val_history, model_name, best_step=None):
+    """Two-panel PNG: train loss plotted DENSELY at every training step
+    (train_history), with validation loss overlaid only at the sparser steps
+    where it was actually computed (val_history) - left panel; validation
+    accuracy vs. step on the right. Plotting train loss only at validation
+    checkpoints (the earlier version of this function) threw away all the
+    actual per-step signal and made both curves look equally sparse/coarse
+    for no reason. `best_step` (the step the saved checkpoint came from) is
+    marked on both panels with a dotted vertical line."""
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    steps = [h["step"] for h in history]
-    train_losses = [h["train_loss"] for h in history]
-    val_losses = [h["val_loss"] for h in history]
-    val_accs = [h["val_acc"] for h in history]
+    train_steps = [h["step"] for h in train_history]
+    train_losses = [h["loss"] for h in train_history]
+    val_steps = [h["step"] for h in val_history]
+    val_losses = [h["val_loss"] for h in val_history]
+    val_accs = [h["val_acc"] for h in val_history]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
-    ax1.plot(steps, train_losses, marker="o", markersize=3, label="train loss")
-    ax1.plot(steps, val_losses, marker="o", markersize=3, label="val loss")
+    ax1.plot(train_steps, train_losses, linewidth=0.8, alpha=0.6, label="train loss (per step)")
+    ax1.plot(val_steps, val_losses, marker="o", markersize=4, color="tab:orange", label="val loss")
     ax1.set_xlabel("training step")
     ax1.set_ylabel("loss")
     ax1.set_title(f"{model_name}: train vs. val loss")
 
-    ax2.plot(steps, val_accs, marker="o", markersize=3, color="tab:orange")
+    ax2.plot(val_steps, val_accs, marker="o", markersize=3, color="tab:orange")
     ax2.set_xlabel("training step")
     ax2.set_ylabel("validation accuracy")
     ax2.set_title(f"{model_name}: validation accuracy")
@@ -49,7 +52,8 @@ def plot_training_curve(history, model_name, best_step=None):
     return out_path
 
 
-def write_summary(model_name, history, best_val_acc, test_accuracy, test_report, test_confusion, best_step=None):
+def write_summary(model_name, train_history, val_history, best_val_acc, test_accuracy,
+                   test_report, test_confusion, best_step=None):
     """Plain-text + JSON summary: training history, best validation accuracy
     (used for checkpoint selection), and final test-set metrics (evaluated
     once after training completes - test is never used for checkpoint
@@ -73,7 +77,8 @@ def write_summary(model_name, history, best_val_acc, test_accuracy, test_report,
             "best_val_acc": best_val_acc,
             "best_step": best_step,
             "test_accuracy": test_accuracy,
-            "history": history,
+            "train_history": train_history,
+            "val_history": val_history,
         }, f, indent=2)
 
     print(f"Saved summary to {txt_path} and {json_path}")

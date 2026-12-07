@@ -79,11 +79,15 @@ def run_training(model, train_loader, val_loader, optimizer, criterion, device,
     for `patience` consecutive checks. Uses a cosine LR schedule across the
     full epochs*steps_per_epoch budget by default - if early stopping fires
     first, the LR simply won't reach the schedule's trough, a minor
-    inefficiency rather than a bug. Returns (best_val_acc, best_step, history):
-    best_step is the training step the saved checkpoint came from (for
-    marking it on the training-curve plot), and history is a list of
-    per-validation-check dicts (src/report.py) - callers that don't need
-    these (train_orientation.py) can just ignore the extra return values."""
+    inefficiency rather than a bug. Returns (best_val_acc, best_step,
+    train_history, val_history): best_step is the training step the saved
+    checkpoint came from (for marking it on the training-curve plot),
+    train_history is a per-STEP list of {step, loss} (dense - every step,
+    not just validation checks, so the training-curve plot shows the actual
+    noisy per-step signal), and val_history is a per-validation-check list
+    of {step, val_loss, val_acc, lr} (sparse - only as often as validation
+    actually runs). Callers that don't need these (train_orientation.py) can
+    just ignore the extra return values."""
     steps_per_epoch = len(train_loader)
     total_steps = steps_per_epoch * epochs
     validate_every = max(1, steps_per_epoch // validations_per_epoch)
@@ -97,7 +101,8 @@ def run_training(model, train_loader, val_loader, optimizer, criterion, device,
     checks_without_improvement = 0
     global_step = 0
     running_loss, running_count = 0.0, 0
-    history = []
+    train_history = []
+    val_history = []
     start = time.time()
 
     for epoch in range(epochs):
@@ -117,6 +122,7 @@ def run_training(model, train_loader, val_loader, optimizer, criterion, device,
             running_loss += loss.item() * images.size(0)
             running_count += images.size(0)
             global_step += 1
+            train_history.append({"step": global_step, "loss": loss.item()})
 
             if global_step % LOG_EVERY == 0:
                 elapsed = time.time() - start
@@ -132,8 +138,7 @@ def run_training(model, train_loader, val_loader, optimizer, criterion, device,
                 lr = optimizer.param_groups[0]["lr"]
                 print(f"  [val check] step {global_step}/{total_steps}  train_loss={train_loss:.4f}  "
                       f"val_loss={val_loss:.4f}  val_acc={val_acc:.4f}  lr={lr:.2e}", flush=True)
-                history.append({"step": global_step, "train_loss": train_loss, "val_loss": val_loss,
-                                 "val_acc": val_acc, "lr": lr})
+                val_history.append({"step": global_step, "val_loss": val_loss, "val_acc": val_acc, "lr": lr})
 
                 if val_acc > best_val_acc:
                     best_val_acc = val_acc
@@ -148,10 +153,10 @@ def run_training(model, train_loader, val_loader, optimizer, criterion, device,
                     if checks_without_improvement >= patience:
                         print(f"Early stopping: no improvement for {patience} validation checks")
                         print(f"Best val_acc={best_val_acc:.4f}, checkpoint saved to {checkpoint_path}")
-                        return best_val_acc, best_step, history
+                        return best_val_acc, best_step, train_history, val_history
 
     print(f"Best val_acc={best_val_acc:.4f}, checkpoint saved to {checkpoint_path}")
-    return best_val_acc, best_step, history
+    return best_val_acc, best_step, train_history, val_history
 
 
 def split_train_val(data_dir, model_name, val_fraction=0.15, seed=0,
@@ -228,9 +233,9 @@ def train(data_dir, model_name, epochs=10, batch_size=32, lr=1e-2, num_workers=4
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
     checkpoint_path = CHECKPOINT_DIR / f"{model_name}.pt"
 
-    best_val_acc, best_step, history = run_training(model, train_loader, val_loader, optimizer, criterion, device,
-                                                      epochs, checkpoint_path,
-                                                      validations_per_epoch=validations_per_epoch, patience=patience)
+    best_val_acc, best_step, train_history, val_history = run_training(
+        model, train_loader, val_loader, optimizer, criterion, device, epochs, checkpoint_path,
+        validations_per_epoch=validations_per_epoch, patience=patience)
 
     # Reload the best checkpoint (not necessarily the last epoch's weights)
     # before the final test-set evaluation below.
@@ -246,5 +251,6 @@ def train(data_dir, model_name, epochs=10, batch_size=32, lr=1e-2, num_workers=4
     test_confusion = format_confusion_matrix(test_labels, test_preds)
     print(f"Test accuracy (held out entirely during training): {test_accuracy:.4f}")
 
-    plot_training_curve(history, model_name, best_step)
-    write_summary(model_name, history, best_val_acc, test_accuracy, test_report, test_confusion, best_step)
+    plot_training_curve(train_history, val_history, model_name, best_step)
+    write_summary(model_name, train_history, val_history, best_val_acc, test_accuracy,
+                  test_report, test_confusion, best_step)
