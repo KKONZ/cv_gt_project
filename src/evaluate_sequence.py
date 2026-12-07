@@ -1,6 +1,7 @@
 """End-to-end SEQUENCE-level evaluation: run the full region-proposal ->
 classify -> NMS -> assemble pipeline (predict.py) against sample_test's
-labeled images and report exact-sequence-match accuracy.
+labeled images and report exact-sequence-match accuracy AND character error
+rate (CER).
 
 This is a different, complementary metric from evaluate.py's per-crop 11-class
 classifier accuracy. Per-crop accuracy measures "is this one 64x64 patch a 7,
@@ -10,6 +11,15 @@ assignment's actual headline task: "does the full pipeline correctly read
 the whole number off this image?" (e.g. predicting "123" for a "123 Main
 Street" photo) - a stricter, all-or-nothing metric across the full
 region-proposal + classification + assembly pipeline together.
+
+Exact-match accuracy alone treats predicting "124" for ground truth "123"
+identically to predicting "" or "999" - all equally "wrong," no partial
+credit for being close. CER (edit distance / ground-truth length, the same
+idea as Word Error Rate in speech recognition) fixes that: it's 0 for a
+perfect match, small for a near-miss, and grows smoothly worse the further
+off the prediction is - a good complementary metric to exact-match accuracy,
+not a replacement for it (the assignment's headline task is still "did it
+read the whole number correctly," which exact-match measures directly).
 """
 
 import argparse
@@ -36,6 +46,30 @@ def ground_truth_sequence(ann):
     return "".join(str(remap_label(label)) for label in ann["label"])
 
 
+def edit_distance(a, b):
+    """Levenshtein distance (insert/delete/substitute, cost 1 each) between
+    two strings - the basis for character error rate below."""
+    if len(a) < len(b):
+        a, b = b, a
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        current = [i] + [0] * len(b)
+        for j, cb in enumerate(b, 1):
+            current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb))
+        previous = current
+    return previous[-1]
+
+
+def character_error_rate(ground_truth, predicted):
+    """Edit distance normalized by ground-truth length - 0 for a perfect
+    match, grows smoothly for near-misses instead of exact-match's binary
+    right/wrong. Can exceed 1 if predicted is much longer than ground truth
+    (e.g. several spurious extra digits)."""
+    if not ground_truth:
+        return 0.0 if not predicted else 1.0
+    return edit_distance(ground_truth, predicted) / len(ground_truth)
+
+
 def classify_failure(ground_truth, predicted):
     """Buckets a wrong prediction by likely root cause, so we can tell region
     proposal/NMS problems (wrong digit count) apart from classification/
@@ -52,8 +86,9 @@ def classify_failure(ground_truth, predicted):
 def _print_report(model_name, proposal_method, results):
     correct = sum(r["correct"] for r in results)
     accuracy = correct / len(results) if results else 0.0
+    mean_cer = sum(r["cer"] for r in results) / len(results) if results else 0.0
     print(f"Sequence accuracy for {model_name} ({proposal_method}): "
-          f"{correct}/{len(results)} = {accuracy:.4f}")
+          f"{correct}/{len(results)} = {accuracy:.4f}   mean CER = {mean_cer:.4f}")
 
     counts = {}
     for r in results:
@@ -92,7 +127,8 @@ def evaluate_sequences(sample_dir, model_name, checkpoint_path=None, proposal_me
         predicted = assemble_number(detections)
         failure_mode = classify_failure(ground_truth, predicted)
         results.append({"image": name, "ground_truth": ground_truth, "predicted": predicted,
-                         "correct": predicted == ground_truth, "failure_mode": failure_mode})
+                         "correct": predicted == ground_truth, "failure_mode": failure_mode,
+                         "cer": character_error_rate(ground_truth, predicted)})
 
     accuracy = _print_report(model_name, proposal_method, results)
     return accuracy, results
@@ -132,7 +168,8 @@ def evaluate_sequences_multi(sample_dir, model_names, checkpoint_paths=None, pro
             predicted = assemble_number(detections)
             failure_mode = classify_failure(ground_truth, predicted)
             results[model_name].append({"image": name, "ground_truth": ground_truth, "predicted": predicted,
-                                         "correct": predicted == ground_truth, "failure_mode": failure_mode})
+                                         "correct": predicted == ground_truth, "failure_mode": failure_mode,
+                                         "cer": character_error_rate(ground_truth, predicted)})
 
     summary = {}
     for model_name in model_names:
@@ -183,6 +220,7 @@ def sweep_params(sample_dir, model_name, conf_thresholds, nms_ious, size_ratios=
         for nms_iou in nms_ious:
             for size_ratio in size_ratios:
                 correct = 0
+                total_cer = 0.0
                 counts = {}
                 for ground_truth, boxes, preds, confidences in cached:
                     detections = [(box, pred, conf) for box, pred, conf in zip(boxes, preds, confidences)
@@ -195,17 +233,25 @@ def sweep_params(sample_dir, model_name, conf_thresholds, nms_ious, size_ratios=
                         detections = filter_by_size_consistency(detections, max_ratio=size_ratio)
                     predicted = assemble_number(detections)
                     correct += predicted == ground_truth
+                    total_cer += character_error_rate(ground_truth, predicted)
                     mode = classify_failure(ground_truth, predicted)
                     counts[mode] = counts.get(mode, 0) + 1
 
                 accuracy = correct / len(cached) if cached else 0.0
+                mean_cer = total_cer / len(cached) if cached else 0.0
                 breakdown = "  ".join(f"{k.split(' ')[0]}={v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1]))
                 print(f"conf_threshold={conf_threshold:.2f}  nms_iou={nms_iou:.2f}  size_ratio={size_ratio}: "
-                      f"accuracy={accuracy:.4f} ({correct}/{len(cached)})   {breakdown}")
-                if best is None or accuracy > best[0]:
-                    best = (accuracy, conf_threshold, nms_iou, size_ratio)
+                      f"accuracy={accuracy:.4f} ({correct}/{len(cached)})  mean_cer={mean_cer:.4f}   {breakdown}")
+                # Exact-match accuracy is still the primary criterion (it's the
+                # assignment's actual headline task), but ties happen (see
+                # project notes: two settings both hit 137/300 with very
+                # different error profiles) - CER breaks ties toward the
+                # setting that's closer on average when it's not exactly right.
+                if best is None or accuracy > best[0] or (accuracy == best[0] and mean_cer < best[4]):
+                    best = (accuracy, conf_threshold, nms_iou, size_ratio, mean_cer)
 
-    print(f"\nBest: accuracy={best[0]:.4f} at conf_threshold={best[1]}, nms_iou={best[2]}, size_ratio={best[3]}")
+    print(f"\nBest: accuracy={best[0]:.4f} (mean_cer={best[4]:.4f}) at "
+          f"conf_threshold={best[1]}, nms_iou={best[2]}, size_ratio={best[3]}")
     return best
 
 
