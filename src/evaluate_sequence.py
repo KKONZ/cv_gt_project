@@ -30,6 +30,19 @@ def ground_truth_sequence(ann):
     return "".join(str(remap_label(label)) for label in ann["label"])
 
 
+def classify_failure(ground_truth, predicted):
+    """Buckets a wrong prediction by likely root cause, so we can tell region
+    proposal/NMS problems (wrong digit count) apart from classification/
+    ordering problems (right count, wrong digits) - very different fixes."""
+    if predicted == ground_truth:
+        return "correct"
+    if len(predicted) < len(ground_truth):
+        return "too_short (missed digit - MSER/confidence-threshold likely)"
+    if len(predicted) > len(ground_truth):
+        return "too_long (spurious extra digit - MSER/NMS likely)"
+    return "same_length_wrong_digits (misclassification or ordering)"
+
+
 def evaluate_sequences(sample_dir, model_name, checkpoint_path=None, proposal_method="mser",
                         conf_threshold=0.5, nms_iou=0.3, max_images=None):
     sample_dir = Path(sample_dir)
@@ -48,13 +61,22 @@ def evaluate_sequences(sample_dir, model_name, checkpoint_path=None, proposal_me
                               proposal_method=proposal_method, conf_threshold=conf_threshold,
                               nms_iou=nms_iou, verbose=False)
         predicted = assemble_number(detections)
-        results.append({"image": name, "ground_truth": ground_truth,
-                         "predicted": predicted, "correct": predicted == ground_truth})
+        failure_mode = classify_failure(ground_truth, predicted)
+        results.append({"image": name, "ground_truth": ground_truth, "predicted": predicted,
+                         "correct": predicted == ground_truth, "failure_mode": failure_mode})
 
     correct = sum(r["correct"] for r in results)
     accuracy = correct / len(results) if results else 0.0
     print(f"Sequence accuracy for {model_name} ({proposal_method}): "
           f"{correct}/{len(results)} = {accuracy:.4f}")
+
+    counts = {}
+    for r in results:
+        counts[r["failure_mode"]] = counts.get(r["failure_mode"], 0) + 1
+    print("Failure mode breakdown:")
+    for mode, count in sorted(counts.items(), key=lambda kv: -kv[1]):
+        print(f"  {mode}: {count} ({100 * count / len(results):.1f}%)")
+
     return accuracy, results
 
 
