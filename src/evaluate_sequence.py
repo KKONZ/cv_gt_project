@@ -16,7 +16,9 @@ import argparse
 import json
 from pathlib import Path
 
-from predict import assemble_number, predict
+import torch
+
+from predict import assemble_number, classify_and_assemble, load_model, propose_regions_for_image
 
 
 def remap_label(label):
@@ -43,28 +45,7 @@ def classify_failure(ground_truth, predicted):
     return "same_length_wrong_digits (misclassification or ordering)"
 
 
-def evaluate_sequences(sample_dir, model_name, checkpoint_path=None, proposal_method="mser",
-                        conf_threshold=0.5, nms_iou=0.3, max_images=None):
-    sample_dir = Path(sample_dir)
-    with open(sample_dir / "digitStruct.json") as f:
-        annotations = json.load(f)
-
-    items = list(annotations.items())
-    if max_images is not None:
-        items = items[:max_images]
-
-    results = []
-    for name, ann in items:
-        image_path = sample_dir / "images" / name
-        ground_truth = ground_truth_sequence(ann)
-        detections = predict(str(image_path), model_name, checkpoint_path=checkpoint_path,
-                              proposal_method=proposal_method, conf_threshold=conf_threshold,
-                              nms_iou=nms_iou, verbose=False)
-        predicted = assemble_number(detections)
-        failure_mode = classify_failure(ground_truth, predicted)
-        results.append({"image": name, "ground_truth": ground_truth, "predicted": predicted,
-                         "correct": predicted == ground_truth, "failure_mode": failure_mode})
-
+def _print_report(model_name, proposal_method, results):
     correct = sum(r["correct"] for r in results)
     accuracy = correct / len(results) if results else 0.0
     print(f"Sequence accuracy for {model_name} ({proposal_method}): "
@@ -76,8 +57,84 @@ def evaluate_sequences(sample_dir, model_name, checkpoint_path=None, proposal_me
     print("Failure mode breakdown:")
     for mode, count in sorted(counts.items(), key=lambda kv: -kv[1]):
         print(f"  {mode}: {count} ({100 * count / len(results):.1f}%)")
+    return accuracy
 
+
+def evaluate_sequences(sample_dir, model_name, checkpoint_path=None, proposal_method="mser",
+                        conf_threshold=0.5, nms_iou=0.3, max_images=None):
+    """Evaluate ONE model's sequence accuracy. For comparing multiple models
+    on the same images, use evaluate_sequences_multi instead - it shares the
+    (expensive, model-independent) region-proposal pass across models rather
+    than redundantly re-running MSER/sliding-window once per model."""
+    sample_dir = Path(sample_dir)
+    with open(sample_dir / "digitStruct.json") as f:
+        annotations = json.load(f)
+
+    items = list(annotations.items())
+    if max_images is not None:
+        items = items[:max_images]
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = load_model(model_name, checkpoint_path, device)
+
+    results = []
+    for name, ann in items:
+        image_path = sample_dir / "images" / name
+        ground_truth = ground_truth_sequence(ann)
+        image, boxes = propose_regions_for_image(str(image_path), proposal_method=proposal_method,
+                                                  device=device, verbose=False)
+        detections = classify_and_assemble(image, boxes, model, model_name, conf_threshold=conf_threshold,
+                                            nms_iou=nms_iou, device=device, verbose=False)
+        predicted = assemble_number(detections)
+        failure_mode = classify_failure(ground_truth, predicted)
+        results.append({"image": name, "ground_truth": ground_truth, "predicted": predicted,
+                         "correct": predicted == ground_truth, "failure_mode": failure_mode})
+
+    accuracy = _print_report(model_name, proposal_method, results)
     return accuracy, results
+
+
+def evaluate_sequences_multi(sample_dir, model_names, checkpoint_paths=None, proposal_method="mser",
+                              conf_threshold=0.5, nms_iou=0.3, max_images=None):
+    """Evaluate multiple models' sequence accuracy on the same images,
+    loading each model once and running region proposal once per image -
+    reused across all models, since proposal doesn't depend on which
+    classifier runs afterward. This is what the notebook should call instead
+    of looping evaluate_sequences() per model, which redundantly re-runs the
+    single-threaded CPU proposal step (and previously, model loading) once
+    per model for identical/wasted work."""
+    sample_dir = Path(sample_dir)
+    checkpoint_paths = checkpoint_paths or {}
+    with open(sample_dir / "digitStruct.json") as f:
+        annotations = json.load(f)
+
+    items = list(annotations.items())
+    if max_images is not None:
+        items = items[:max_images]
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    models = {name: load_model(name, checkpoint_paths.get(name), device) for name in model_names}
+    results = {name: [] for name in model_names}
+
+    for name, ann in items:
+        image_path = sample_dir / "images" / name
+        ground_truth = ground_truth_sequence(ann)
+        image, boxes = propose_regions_for_image(str(image_path), proposal_method=proposal_method,
+                                                  device=device, verbose=False)
+        for model_name in model_names:
+            detections = classify_and_assemble(image, boxes, models[model_name], model_name,
+                                                conf_threshold=conf_threshold, nms_iou=nms_iou,
+                                                device=device, verbose=False)
+            predicted = assemble_number(detections)
+            failure_mode = classify_failure(ground_truth, predicted)
+            results[model_name].append({"image": name, "ground_truth": ground_truth, "predicted": predicted,
+                                         "correct": predicted == ground_truth, "failure_mode": failure_mode})
+
+    summary = {}
+    for model_name in model_names:
+        accuracy = _print_report(model_name, proposal_method, results[model_name])
+        summary[model_name] = (accuracy, results[model_name])
+    return summary
 
 
 if __name__ == "__main__":

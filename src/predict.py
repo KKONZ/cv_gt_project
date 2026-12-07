@@ -44,12 +44,29 @@ def classify_boxes(model, image, boxes, transform, device):
 
 
 def assemble_number(detections):
-    """Read the final per-digit detections off left-to-right by box x-position
-    to reconstruct the full number sequence (e.g. three separate "1", "2", "3"
-    detections -> "123"). This is the payoff of localizing each digit
-    independently via MSER/sliding-window: a geometric ordering step, not a
-    learned joint detection+classification stage."""
-    ordered = sorted(detections, key=lambda d: d[0][0])
+    """Read the final per-digit detections in sequence order to reconstruct
+    the full number (e.g. three separate "1", "2", "3" detections -> "123").
+    This is the payoff of localizing each digit independently via
+    MSER/sliding-window: a geometric ordering step, not a learned joint
+    detection+classification stage.
+
+    Picks left-to-right (by x) or top-to-bottom (by y) ordering based on
+    which axis the detection-box centers actually spread across, so
+    vertically-mounted number signage (stacked digits) reads correctly
+    instead of being forced through a horizontal-only sort. Doesn't handle
+    arbitrary diagonal/rotated sequences - see project notes for that
+    still-open, harder generalization (sorting along a fitted line)."""
+    if len(detections) <= 1:
+        return "".join(str(digit) for _, digit, _ in detections)
+
+    centers = [(x + w / 2, y + h / 2) for (x, y, w, h), _, _ in detections]
+    x_spread = max(c[0] for c in centers) - min(c[0] for c in centers)
+    y_spread = max(c[1] for c in centers) - min(c[1] for c in centers)
+
+    if y_spread > x_spread:
+        ordered = sorted(detections, key=lambda d: d[0][1] + d[0][3] / 2)  # top-to-bottom
+    else:
+        ordered = sorted(detections, key=lambda d: d[0][0] + d[0][2] / 2)  # left-to-right
     return "".join(str(digit) for _, digit, _ in ordered)
 
 
@@ -59,14 +76,23 @@ def draw_detections(image, detections, out_path):
         cv2.rectangle(vis, (x, y), (x + w, y + h), (0, 255, 0), 2)
         cv2.putText(vis, f"{digit} ({conf:.2f})", (x, max(0, y - 5)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
+
+    number = assemble_number(detections)
+    cv2.putText(vis, f"Predicted: {number}", (10, 30),
+                cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
     cv2.imwrite(str(out_path), vis)
 
 
-def predict(image_path, model_name, checkpoint_path=None, proposal_method="mser",
-            conf_threshold=0.5, nms_iou=0.3, save_vis=None, correct_rotation=False,
-            orientation_checkpoint=None, verbose=True):
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = load_model(model_name, checkpoint_path, device)
+def propose_regions_for_image(image_path, proposal_method="mser", correct_rotation=False,
+                               orientation_checkpoint=None, device=None, verbose=True):
+    """Read an image and run region proposal once. Region proposal (MSER/
+    sliding-window) is purely image-based - it doesn't depend on which
+    classifier runs afterward - so code comparing multiple models on the same
+    image (evaluate_sequence.py) should call this once per image and reuse
+    the result, rather than re-running the expensive single-threaded CPU
+    proposal step once per model for identical output."""
+    if device is None:
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     preprocessor = Preprocess(image_path)
     image = preprocessor.read_image()
@@ -85,6 +111,22 @@ def predict(image_path, model_name, checkpoint_path=None, proposal_method="mser"
     boxes = preprocessor.propose_regions(image, method=proposal_method)
     if verbose:
         print(f"{image_path}: {len(boxes)} candidate regions from '{proposal_method}' proposer")
+    return image, boxes
+
+
+def classify_and_assemble(image, boxes, model, model_name, conf_threshold=0.5,
+                           nms_iou=0.3, device=None, verbose=True):
+    """Classify already-proposed boxes with an already-loaded model and
+    assemble the final digit sequence - the per-model half of predict(),
+    split out so propose_regions_for_image's result can be shared across
+    multiple models on the same image instead of re-proposing per model.
+    Takes an already-loaded `model` (not a checkpoint path) so callers
+    evaluating many images (evaluate_sequence.py) load each model once
+    rather than reconstructing it (and, for vgg16, rebuilding the full
+    pretrained architecture) on every single call - that redundant reload
+    was the dominant cost making vgg16 evaluation far slower than scratch's."""
+    if device is None:
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     if not boxes:
         if verbose:
@@ -109,6 +151,22 @@ def predict(image_path, model_name, checkpoint_path=None, proposal_method="mser"
         for box, digit, conf in detections:
             print(f"  box={box} digit={digit} confidence={conf:.2f}")
         print(f"Predicted number: {assemble_number(detections)!r}")
+
+    return detections
+
+
+def predict(image_path, model_name, checkpoint_path=None, proposal_method="mser",
+            conf_threshold=0.5, nms_iou=0.3, save_vis=None, correct_rotation=False,
+            orientation_checkpoint=None, verbose=True):
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = load_model(model_name, checkpoint_path, device)
+    image, boxes = propose_regions_for_image(image_path, proposal_method=proposal_method,
+                                              correct_rotation=correct_rotation,
+                                              orientation_checkpoint=orientation_checkpoint,
+                                              device=device, verbose=verbose)
+    detections = classify_and_assemble(image, boxes, model, model_name,
+                                        conf_threshold=conf_threshold, nms_iou=nms_iou,
+                                        device=device, verbose=verbose)
 
     if save_vis:
         draw_detections(image, detections, save_vis)
