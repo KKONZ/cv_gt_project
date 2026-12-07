@@ -20,8 +20,9 @@ import torch
 
 from box_utils import non_max_suppression
 from models import BACKGROUND_CLASS
-from predict import (assemble_number, build_transform, classify_and_assemble, classify_boxes,
-                      draw_detections, load_model, propose_regions_for_image)
+from predict import (DEFAULT_CONF_THRESHOLD, DEFAULT_NMS_IOU, assemble_number, build_transform,
+                      classify_and_assemble, classify_boxes, draw_detections, load_model,
+                      propose_regions_for_image)
 
 
 def remap_label(label):
@@ -64,7 +65,7 @@ def _print_report(model_name, proposal_method, results):
 
 
 def evaluate_sequences(sample_dir, model_name, checkpoint_path=None, proposal_method="mser",
-                        conf_threshold=0.5, nms_iou=0.3, max_images=None):
+                        conf_threshold=DEFAULT_CONF_THRESHOLD, nms_iou=DEFAULT_NMS_IOU, max_images=None):
     """Evaluate ONE model's sequence accuracy. For comparing multiple models
     on the same images, use evaluate_sequences_multi instead - it shares the
     (expensive, model-independent) region-proposal pass across models rather
@@ -98,7 +99,7 @@ def evaluate_sequences(sample_dir, model_name, checkpoint_path=None, proposal_me
 
 
 def evaluate_sequences_multi(sample_dir, model_names, checkpoint_paths=None, proposal_method="mser",
-                              conf_threshold=0.5, nms_iou=0.3, max_images=None):
+                              conf_threshold=DEFAULT_CONF_THRESHOLD, nms_iou=DEFAULT_NMS_IOU, max_images=None):
     """Evaluate multiple models' sequence accuracy on the same images,
     loading each model once and running region proposal once per image -
     reused across all models, since proposal doesn't depend on which
@@ -205,7 +206,7 @@ def sweep_params(sample_dir, model_name, conf_thresholds, nms_ious, checkpoint_p
 
 
 def save_example_visualizations(sample_dir, model_name, image_names, checkpoint_path=None,
-                                 proposal_method="mser", conf_threshold=0.5, nms_iou=0.3,
+                                 proposal_method="mser", conf_threshold=DEFAULT_CONF_THRESHOLD, nms_iou=DEFAULT_NMS_IOU,
                                  out_dir="demo_predictions"):
     """Re-run the pipeline on a specific handful of images (e.g. the
     correct/incorrect examples printed after evaluate_sequences_multi) and
@@ -243,8 +244,8 @@ if __name__ == "__main__":
                          help="Directory with images/ + digitStruct.json (see data_prep/make_sample_data.py)")
     parser.add_argument("--checkpoint", default=None, help="Defaults to checkpoints/<model>.pt")
     parser.add_argument("--proposal-method", choices=["mser", "sliding_window"], default="mser")
-    parser.add_argument("--conf-threshold", type=float, default=0.5)
-    parser.add_argument("--nms-iou", type=float, default=0.3)
+    parser.add_argument("--conf-threshold", type=float, default=DEFAULT_CONF_THRESHOLD)
+    parser.add_argument("--nms-iou", type=float, default=DEFAULT_NMS_IOU)
     parser.add_argument("--max-images", type=int, default=None,
                          help="Evaluate only the first N images - full region proposal "
                               "runs per image, so this is slow at full test-set scale")

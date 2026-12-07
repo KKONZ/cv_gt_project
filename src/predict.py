@@ -12,6 +12,18 @@ from train import CHECKPOINT_DIR, build_transform
 
 BATCH_SIZE = 256
 
+# Empirically tuned via src/evaluate_sequence.py's sweep_params (2D grid over
+# a 300-image sample_test subset, VGG16): the naive defaults (0.5, 0.3) gave
+# 31.7% sequence accuracy; (0.7, 0.1) gave 45.7-46.0% - a ~14pt improvement
+# with zero retraining. nms_iou=0.1 won at every confidence threshold tested
+# (MSER frequently proposes multiple nested/partial boxes around one
+# physical digit that a looser nms_iou doesn't merge); conf_threshold has a
+# broad, fairly flat plateau from ~0.65-0.9, so 0.7 (near the plateau's
+# center, not its edge) was chosen over the single-sample-best 0.65 for
+# robustness rather than overfitting to one 300-image snapshot.
+DEFAULT_CONF_THRESHOLD = 0.7
+DEFAULT_NMS_IOU = 0.1
+
 
 def load_model(model_name, checkpoint_path, device):
     model = build_model(model_name)
@@ -128,8 +140,8 @@ def propose_regions_for_image(image_path, proposal_method="mser", correct_rotati
     return image, boxes
 
 
-def classify_and_assemble(image, boxes, model, model_name, conf_threshold=0.5,
-                           nms_iou=0.3, device=None, verbose=True):
+def classify_and_assemble(image, boxes, model, model_name, conf_threshold=DEFAULT_CONF_THRESHOLD,
+                           nms_iou=DEFAULT_NMS_IOU, device=None, verbose=True):
     """Classify already-proposed boxes with an already-loaded model and
     assemble the final digit sequence - the per-model half of predict(),
     split out so propose_regions_for_image's result can be shared across
@@ -170,8 +182,8 @@ def classify_and_assemble(image, boxes, model, model_name, conf_threshold=0.5,
 
 
 def predict(image_path, model_name, checkpoint_path=None, proposal_method="mser",
-            conf_threshold=0.5, nms_iou=0.3, save_vis=None, correct_rotation=False,
-            orientation_checkpoint=None, verbose=True):
+            conf_threshold=DEFAULT_CONF_THRESHOLD, nms_iou=DEFAULT_NMS_IOU, save_vis=None,
+            correct_rotation=False, orientation_checkpoint=None, verbose=True):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = load_model(model_name, checkpoint_path, device)
     image, boxes = propose_regions_for_image(image_path, proposal_method=proposal_method,

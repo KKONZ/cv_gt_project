@@ -5,6 +5,7 @@ import evaluate as evaluate_module
 import evaluate_sequence as evaluate_sequence_module
 import predict as predict_module
 import train as train_module
+from predict import DEFAULT_CONF_THRESHOLD, DEFAULT_NMS_IOU
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "classification"
 
@@ -38,8 +39,8 @@ def main():
     predict_parser.add_argument("--image", required=True, help="Path to the image to run prediction on")
     predict_parser.add_argument("--checkpoint", default=None, help="Defaults to checkpoints/<model>.pt")
     predict_parser.add_argument("--proposal-method", choices=["mser", "sliding_window"], default="mser")
-    predict_parser.add_argument("--conf-threshold", type=float, default=0.5)
-    predict_parser.add_argument("--nms-iou", type=float, default=0.3)
+    predict_parser.add_argument("--conf-threshold", type=float, default=DEFAULT_CONF_THRESHOLD)
+    predict_parser.add_argument("--nms-iou", type=float, default=DEFAULT_NMS_IOU)
     predict_parser.add_argument("--save-vis", default=None, help="Optional path to save an annotated output image")
     predict_parser.add_argument("--correct-orientation", action="store_true",
                                  help="Run the standalone orientation check (checkpoints/orientation.pt) "
@@ -63,8 +64,8 @@ def main():
                                   help="Directory with images/ + digitStruct.json (see data_prep/make_sample_data.py)")
     eval_seq_parser.add_argument("--checkpoint", default=None, help="Defaults to checkpoints/<model>.pt")
     eval_seq_parser.add_argument("--proposal-method", choices=["mser", "sliding_window"], default="mser")
-    eval_seq_parser.add_argument("--conf-threshold", type=float, default=0.5)
-    eval_seq_parser.add_argument("--nms-iou", type=float, default=0.3)
+    eval_seq_parser.add_argument("--conf-threshold", type=float, default=DEFAULT_CONF_THRESHOLD)
+    eval_seq_parser.add_argument("--nms-iou", type=float, default=DEFAULT_NMS_IOU)
     eval_seq_parser.add_argument("--max-images", type=int, default=None,
                                   help="Evaluate only the first N images - slow at full test-set scale "
                                        "since full region proposal runs per image")
