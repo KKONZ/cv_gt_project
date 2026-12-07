@@ -1,4 +1,6 @@
-# SVHN Digit Sequence Detection and Recognition
+Georgia Tech's CS 6476 Computer Vision
+
+# CNN Digit Sequence Detection and Recognition
 
 Karl Konz, December 6, 2026
 
