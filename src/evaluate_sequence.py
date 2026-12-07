@@ -140,16 +140,19 @@ def evaluate_sequences_multi(sample_dir, model_names, checkpoint_paths=None, pro
     return summary
 
 
-def sweep_conf_threshold(sample_dir, model_name, thresholds, checkpoint_path=None,
-                          proposal_method="mser", nms_iou=0.3, max_images=None):
-    """Classify each image's candidate regions ONCE, then re-filter at each
-    threshold in `thresholds` against that same cached (box, pred,
-    confidence) data - region proposal and classification don't depend on
-    conf_threshold at all, so there's no need to redo either per threshold.
+def sweep_params(sample_dir, model_name, conf_thresholds, nms_ious, checkpoint_path=None,
+                  proposal_method="mser", max_images=None):
+    """Classify each image's candidate regions ONCE, then try every
+    (conf_threshold, nms_iou) combination against that same cached (box,
+    pred, confidence) data - neither parameter affects region proposal or
+    classification, so both can be swept together without redoing either.
     Useful when 'too_long' (spurious extra digit) dominates the failure-mode
-    breakdown: raising the threshold should trade some 'too_short' for fewer
-    'too_long' errors, and this shows the actual tradeoff curve instead of
-    guessing one value."""
+    breakdown: a stricter confidence threshold AND a more aggressive (lower)
+    nms_iou each independently reduce it (MSER often proposes multiple
+    nested/partial boxes around one physical digit with surprisingly low IoU
+    to each other, which a too-strict nms_iou lets through as separate
+    detections) - sweeping both finds the actual joint optimum instead of
+    tuning one at a time."""
     sample_dir = Path(sample_dir)
     with open(sample_dir / "digitStruct.json") as f:
         annotations = json.load(f)
@@ -173,24 +176,32 @@ def sweep_conf_threshold(sample_dir, model_name, thresholds, checkpoint_path=Non
         preds, confidences = classify_boxes(model, image, boxes, transform, device)
         cached.append((ground_truth, boxes, preds, confidences))
 
-    for threshold in thresholds:
-        correct = 0
-        counts = {}
-        for ground_truth, boxes, preds, confidences in cached:
-            detections = [(box, pred, conf) for box, pred, conf in zip(boxes, preds, confidences)
-                          if pred != BACKGROUND_CLASS and conf >= threshold]
-            if detections:
-                keep = non_max_suppression([d[0] for d in detections], [d[2] for d in detections],
-                                            iou_threshold=nms_iou)
-                detections = [detections[i] for i in keep]
-            predicted = assemble_number(detections)
-            correct += predicted == ground_truth
-            mode = classify_failure(ground_truth, predicted)
-            counts[mode] = counts.get(mode, 0) + 1
+    best = None
+    for conf_threshold in conf_thresholds:
+        for nms_iou in nms_ious:
+            correct = 0
+            counts = {}
+            for ground_truth, boxes, preds, confidences in cached:
+                detections = [(box, pred, conf) for box, pred, conf in zip(boxes, preds, confidences)
+                              if pred != BACKGROUND_CLASS and conf >= conf_threshold]
+                if detections:
+                    keep = non_max_suppression([d[0] for d in detections], [d[2] for d in detections],
+                                                iou_threshold=nms_iou)
+                    detections = [detections[i] for i in keep]
+                predicted = assemble_number(detections)
+                correct += predicted == ground_truth
+                mode = classify_failure(ground_truth, predicted)
+                counts[mode] = counts.get(mode, 0) + 1
 
-        accuracy = correct / len(cached) if cached else 0.0
-        breakdown = "  ".join(f"{k.split(' ')[0]}={v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1]))
-        print(f"conf_threshold={threshold:.2f}: accuracy={accuracy:.4f} ({correct}/{len(cached)})   {breakdown}")
+            accuracy = correct / len(cached) if cached else 0.0
+            breakdown = "  ".join(f"{k.split(' ')[0]}={v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1]))
+            print(f"conf_threshold={conf_threshold:.2f}  nms_iou={nms_iou:.2f}: "
+                  f"accuracy={accuracy:.4f} ({correct}/{len(cached)})   {breakdown}")
+            if best is None or accuracy > best[0]:
+                best = (accuracy, conf_threshold, nms_iou)
+
+    print(f"\nBest: accuracy={best[0]:.4f} at conf_threshold={best[1]}, nms_iou={best[2]}")
+    return best
 
 
 def save_example_visualizations(sample_dir, model_name, image_names, checkpoint_path=None,
